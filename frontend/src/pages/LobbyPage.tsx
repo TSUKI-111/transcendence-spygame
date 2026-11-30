@@ -48,21 +48,54 @@ export default function LobbyPage() {
   }
 
   useEffect(() => {
-  if (!roomId) return;
+    if (!roomId) return;
 
-  function joinRoom() {
-    socket.emit("room.join", { roomId });
-  }
+    function joinRoom() {
+      socket.emit("room.join", { roomId });
+    }
 
-  socket.on("connect", joinRoom);
+    function onPlayerJoined(payload: { roomId: string; player: RoomPlayer }) {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        if (prev.players.some((p) => p.id === payload.player.id)) return prev;
+        const players = [...prev.players, payload.player];
+        return { ...prev, players, playersCount: players.length };
+      });
+    }
 
-  if (socket.connected) joinRoom();
-  else socket.connect();
+    function onPlayerLeft(payload: { roomId: string; playerId: number }) {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const players = prev.players.filter((p) => p.id !== payload.playerId);
 
-  return () => {
-    socket.off("connect", joinRoom);
-  };
-}, [roomId]);
+        return { ...prev, players, playersCount: players.length };
+      });
+    }
+
+    function onHostChanged(payload: { roomId: string; newHostId: number }) {
+      setRoom((prev) => {
+        if (!prev) return prev;
+
+        const newHost = prev.players.find((p) => p.id === payload.newHostId);
+        return newHost ? { ...prev, host: newHost } : prev;
+      });
+    }
+
+    socket.on("connect", joinRoom);
+    socket.on("room.player_joined", onPlayerJoined);
+    socket.on("room.player_left", onPlayerLeft);
+    socket.on("room.host_changed", onHostChanged);
+
+    if (socket.connected) joinRoom();
+    else socket.connect();
+
+    return () => {
+      socket.off("connect", joinRoom);
+      socket.off("room.player_joined", onPlayerJoined);
+      socket.off("room.player_left", onPlayerLeft);
+      socket.off("room.host_changed", onHostChanged);
+    };
+  }, [roomId]);
 
   useEffect(() => {
     console.log("invite code ", inviteCode);
