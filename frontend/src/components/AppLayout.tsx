@@ -7,7 +7,6 @@ import { useNavigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 
 const links = [
-  { to: "/", label: "Home", img: homeimg },
   { to: "/play", label: "Play", img: roomsimg },
   { to: "/rooms", label: "Rooms", img: playimg },
 ];
@@ -54,7 +53,7 @@ export default function AppLayout() {
         </nav>
         <button
           onClick={handleLogout}
-          className="rounded-lg px-3 py-2 text-left text-slate-300 hover:bg-slate-800"
+          className="rounded-lg px-3 py-2 text-left text-slate-300 bg-fuchsia-900 hover:bg-rose-800"
         >
           Logout
         </button>

@@ -15,31 +15,28 @@ export default function RoomsPage() {
     const checkedValue = e.target.checked;
 
     setIsprivate(checkedValue);
-
-
   };
 
   async function handleCreate(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    try{
+    try {
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: {
-        "Content-Type": "application/json",
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           name: roomName,
           maxPlayers: players,
           is_private: isprivate,
-        })
-      })
-      if(!res.ok) throw new Error("error fetching");
+        }),
+      });
+      if (!res.ok) throw new Error("error fetching");
       const room = await res.json();
       navigate(`/lobby/${room.room.id}`, {
-  state: { inviteCode: room.inviteCode }
-});
-    }
-    catch{
+        state: { inviteCode: room.inviteCode },
+      });
+    } catch {
       console.log("error hee later");
     }
     console.log({ roomName, players });
@@ -102,11 +99,16 @@ export default function RoomsPage() {
               </select>
             </div>
             <div className="flex flex-row">
-            <p className="text-sm text-slate-300">Between 3 and 8 players </p>
-              <label>private ?
-              <input type="checkbox" checked={isprivate} onChange={handlecheck}></input>
+              <p className="text-sm text-slate-300">Between 3 and 8 players </p>
+              <label>
+                private ?
+                <input
+                  type="checkbox"
+                  checked={isprivate}
+                  onChange={handlecheck}
+                ></input>
               </label>
-              </div>
+            </div>
             <button
               type="submit"
               className="flex h-12 items-center justify-center rounded-xl bg-violet-500 font-semibold"

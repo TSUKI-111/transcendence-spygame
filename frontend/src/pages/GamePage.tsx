@@ -15,6 +15,9 @@ import type {
   RoomPlayer,
   ClueEvent,
   GamePlayerView,
+  GameActionResponse,
+  PlayerGameState,
+  GetStateResponse,
 } from "../types/game";
 
 export type Phase = "ROLE" | ServerPhase | "RESULT";
@@ -44,6 +47,19 @@ export default function GamePage() {
   >({});
   const [offline, setOffline] = useState<Record<number, boolean>>({});
   const [lastRound, setLastRound] = useState<RoundResolvedEvent | null>(null);
+  const [clueError, setClueError] = useState<string | null>(null);
+  const [myState, setMyState] = useState<PlayerGameState | null>(null);
+
+  function submitClue(text: string) {
+    setClueError(null);
+    socket.emit(
+      "game.submit_clue",
+      { gameId, clue: text },
+      (res: GameActionResponse) => {
+        if (!res.ok) setClueError(res.error.message);
+      },
+    );
+  }
 
   // total length of the current phase, captured when a new phase arrives
   useEffect(() => {
@@ -72,6 +88,27 @@ export default function GamePage() {
 
     function joinRoom() {
       socket.emit("room.join", { roomId });
+      socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
+        if (!res.ok) return;
+        const s = res.state;
+        setMyState(s);
+        if (
+          roomId &&
+          gameId &&
+          s.phaseEndsAt &&
+          (s.phase === "CLUE_SUBMISSION" ||
+            s.phase === "DISCUSSION" ||
+            s.phase === "VOTING")
+        ) {
+          setPhaseEvent({
+            roomId,
+            gameId,
+            phase: s.phase,
+            roundNumber: s.roundNumber,
+            phaseEndsAt: s.phaseEndsAt,
+          });
+        }
+      });
     }
     function onPhaseChanged(payload: GamePhaseEvent) {
       setPhaseEvent(payload);
@@ -96,7 +133,7 @@ export default function GamePage() {
     }
 
     socket.on("connect", joinRoom);
-    socket.on("room.game_phase_changed", onPhaseChanged);
+    socket.on("room.game_started", onPhaseChanged);
     socket.on("room.game_clue_submitted", onClueSubmitted);
     socket.on("room.game_player_updated", onPlayerUpdated);
     socket.on("room.game_round_resolved", onRoundResolved);
@@ -106,16 +143,12 @@ export default function GamePage() {
 
     return () => {
       socket.off("connect", joinRoom);
-      socket.off("room.game_phase_changed", onPhaseChanged);
+      socket.off("room.game_started", onPhaseChanged);
       socket.off("room.game_clue_submitted", onClueSubmitted);
       socket.off("room.game_player_updated", onPlayerUpdated);
       socket.off("room.game_round_resolved", onRoundResolved);
     };
-  }, [roomId]);
-
-  function submitClue(text: string) {
-    socket.emit("game.submit_clue", { gameId, clue: text });
-  }
+  }, [roomId, gameId]);
 
   function submitVote(targetUserId: number) {
     socket.emit("game.submit_vote", { gameId, targetUserId });
@@ -155,6 +188,17 @@ export default function GamePage() {
           <h1>
             lobby <span className="font-mono"> F8X334H </span>
           </h1>
+          {myState && (
+            <span
+              className={
+                myState.role === "SPY" ? "text-red-400" : "text-lime-300"
+              }
+            >
+              {myState.role === "SPY"
+                ? "You are the Spy"
+                : `Detective · word: ${myState.secretWord}`}
+            </span>
+          )}
           <p>round {phaseEvent?.roundNumber ?? 1}</p>
           <p>{secondsLeft}s</p>
         </div>
@@ -196,6 +240,7 @@ export default function GamePage() {
           clues={roundClues}
           meId={user?.id ?? null}
           secondsLeft={secondsLeft}
+          error={clueError}
           totalSeconds={phaseTotal}
           onSubmitClue={submitClue}
         />

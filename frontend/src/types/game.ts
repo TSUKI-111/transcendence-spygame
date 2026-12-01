@@ -53,3 +53,22 @@ export type RoundResolvedEvent = {
   eliminatedUserId: number | null;
   eliminatedRole: "SPY" | "DETECTIVE" | null;
 };
+
+export type GameActionResponse =
+  | { ok: true }
+  | { ok: false; error: { code: string; message: string } };
+
+  export type PlayerGameState = {
+  gameId: string;
+  phase: ServerPhase | "ROLE_ASSIGNMENT" | "FINISHED" | "TERMINATED";
+  roundNumber: number;
+  phaseEndsAt: string | null;
+  role: "SPY" | "DETECTIVE";
+  secretWord?: string;
+  hasSubmittedClue: boolean;
+  hasSubmittedVote: boolean;
+};
+
+export type GetStateResponse =
+  | { ok: true; state: PlayerGameState }
+  | { ok: false; error: { code: string; message: string } };

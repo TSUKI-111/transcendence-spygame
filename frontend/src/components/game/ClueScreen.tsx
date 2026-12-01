@@ -9,10 +9,11 @@ type Props = {
   meId: number | null;
   secondsLeft: number;
   totalSeconds: number;
+  error: string | null;
   onSubmitClue: (text: string) => void;
 };
 
-export default function ClueScreen({ players, clues, meId, secondsLeft, onSubmitClue }: Props) {
+export default function ClueScreen({ players, clues, meId, error, secondsLeft, onSubmitClue }: Props) {
   const [typed, setTyped] = useState("");
 
   const me = players.find((p) => p.id === meId);
@@ -25,7 +26,6 @@ export default function ClueScreen({ players, clues, meId, secondsLeft, onSubmit
     const text = typed.trim();
     if (!text || myClue) return;
     onSubmitClue(text);
-    setTyped("");
   }
 
   if (!me) return <p>Loading...</p>;
@@ -56,6 +56,7 @@ export default function ClueScreen({ players, clues, meId, secondsLeft, onSubmit
           >
             {myClue ? "Clue sent" : "Send Clue"}
           </button>
+          {error && <p className="text-sm text-red-400">{error}</p>};
         </form>
 
         <div className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-8">

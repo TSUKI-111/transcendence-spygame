@@ -237,7 +237,7 @@ export default function LobbyPage() {
       <div className="flex gap-4">
         <button
           type="button"
-          className="h-12 flex-1 rounded-xl border border-red-500/50 font-semibold text-red-400"
+          className="h-12 flex-1 rounded-xl border border-red-500/50 font-semibold text-red-400 hover:bg-rose-700"
           onClick={() => room && leaveRoom(room.id)}
         >
           Leave
