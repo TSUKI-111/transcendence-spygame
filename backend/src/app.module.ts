@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { GameModule } from './game/game.module.js';
+import { FriendsModule } from './friends/friends.module.js';
 
 @Module({
   imports: [
@@ -18,7 +19,8 @@ import { GameModule } from './game/game.module.js';
     PrismaModule,
     AuthModule,
     RoomsModule,
-	GameModule,
+    GameModule,
+    FriendsModule,
   ],
   controllers: [AppController],
   providers: [
