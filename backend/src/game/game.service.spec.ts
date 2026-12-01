@@ -698,6 +698,80 @@ describe('GameService', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('rejects departed players from accessing private game state', async () => {
+    const gameId = randomUUID();
+
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      id: gameId,
+      phase: 'DISCUSSION',
+      currentRoundNumber: 1,
+      phaseEndsAt: dbDeadline,
+      secretWord: 'ocean',
+    });
+
+    prismaMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      role: 'DETECTIVE',
+      participationStatus: 'DEPARTED',
+    });
+
+    await expect(
+      service.getPlayerState(gameId, 1),
+    ).rejects.toThrow('PLAYER_NOT_ACTIVE');
+
+    expect(prismaMock.gameRound.findUnique).not.toHaveBeenCalled();
+  });
+
+
+  describe('canReceiveGameEvents', () => {
+    it.each([
+      { status: 'ACTIVE', expected: true },
+      { status: 'ELIMINATED', expected: true },
+      { status: 'DEPARTED', expected: false },
+    ])('returns $expected for $status players', async ({ status, expected }) => {
+      const gameId = randomUUID();
+      const userId = 1;
+
+      prismaMock.gamePlayer.findUnique.mockResolvedValueOnce({
+        participationStatus: status,
+      });
+
+      const result = await service.canReceiveGameEvents(gameId, userId);
+
+      expect(result).toBe(expected);
+
+      expect(prismaMock.gamePlayer.findUnique).toHaveBeenCalledWith({
+        where: {
+          gameId_userId: {
+            gameId,
+            userId,
+          },
+        },
+        select: {
+          participationStatus: true,
+        },
+      });
+    });
+
+    it('returns false for nonparticipants', async () => {
+      const gameId = randomUUID();
+
+      prismaMock.gamePlayer.findUnique.mockResolvedValueOnce(null);
+
+      const result = await service.canReceiveGameEvents(gameId, 99);
+
+      expect(result).toBe(false);
+    });
+
+    it('rejects invalid input without querying the database', async () => {
+      const result = await service.canReceiveGameEvents('', -1);
+
+      expect(result).toBe(false);
+      expect(prismaMock.gamePlayer.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+
   it('rejects an unknown game', async () => {
     await expect(
       service.getPlayerState(randomUUID(), 1)
@@ -1620,6 +1694,95 @@ describe('GameService', () => {
     ).rejects.toThrow('CONNECTION_STATE_CHANGED');
     expect(eventsMock.publish).not.toHaveBeenCalled();
   });
+
+
+  it('reconnects an eliminated player as a spectator', async () => {
+    const gameId = randomUUID();
+    const roomId = mockConnectionDatabase('DISCONNECTED');
+
+    // Simulate an eliminated and disconnected player.
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'DISCONNECTED',
+    });
+
+    const privateState = {
+      gameId,
+      role: 'DETECTIVE',
+    } as Awaited<ReturnType<GameService['getPlayerState']>>;
+
+    const stateSpy = vi.spyOn(service, 'getPlayerState')
+      .mockResolvedValueOnce(privateState);
+
+    const result = await service.reconnectPlayer(gameId, 1);
+
+    expect(result).toEqual(privateState);
+    expect(stateSpy).toHaveBeenCalledWith(gameId, 1);
+
+    // Reconnection must only update connectionStatus.
+    expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 77,
+        gameId,
+        participationStatus: 'ELIMINATED',
+        connectionStatus: 'DISCONNECTED',
+      },
+      data: {
+        connectionStatus: 'CONNECTED',
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.player_updated',
+      roomId,
+      payload: {
+        gameId,
+        userId: 1,
+        connectionStatus: 'CONNECTED',
+      },
+    });
+  });
+
+  
+  it('disconnects an eliminated spectator without changing participation status', async () => {
+    const gameId = randomUUID();
+    const roomId = mockConnectionDatabase('CONNECTED');
+  
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'CONNECTED',
+    });
+  
+    await service.markDisconnected(gameId, 1);
+  
+    expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 77,
+        gameId,
+        participationStatus: 'ELIMINATED',
+        connectionStatus: 'CONNECTED',
+      },
+      data: {
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+  
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.player_updated',
+      roomId,
+      payload: {
+        gameId,
+        userId: 1,
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+  });
+
+
 // ==========================================
 // PART 13B — TEST HELPERS
 // ==========================================
