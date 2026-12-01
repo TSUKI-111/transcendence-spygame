@@ -10,6 +10,8 @@ import {
   ChatChannel,
   GamePhase,
   RoomStatus,
+  ParticipationStatus,
+  ConnectionStatus,
 } from '../../generated/prisma/client.js';
 
 @Injectable()
@@ -32,6 +34,14 @@ export class ChatService {
         game: {
           select: {
             phase: true,
+            phaseEndsAt: true,
+            players: {
+              where: { userId },
+              select: {
+                participationStatus: true,
+                connectionStatus: true,
+              },
+            },
           },
         },
       },
@@ -42,14 +52,40 @@ export class ChatService {
     }
     let channel: ChatChannel;
 
-    if (room.status === RoomStatus.WAITING) {
+    if (room.status === RoomStatus.WAITING) 
+    {
       channel = ChatChannel.LOBBY;
-    } else if (
+    } 
+    else if (
       room.status === RoomStatus.IN_GAME &&
       room.game?.phase === GamePhase.DISCUSSION
-    ) {
+    ) 
+    {
+      const player = room.game.players[0];
+      if (
+        !player ||
+        player.participationStatus !== ParticipationStatus.ACTIVE ||
+        player.connectionStatus !== ConnectionStatus.CONNECTED
+      ) 
+      {
+        throw new ForbiddenException(
+          "Chat is not available to this player",
+        );
+      }
+
+      if (
+        !room.game.phaseEndsAt ||
+        Date.now() >= room.game.phaseEndsAt.getTime()
+      ) {
+        throw new ForbiddenException(
+          "Chat is not available during this game phase",
+        );
+      }
+
       channel = ChatChannel.DISCUSSION;
-    } else {
+    } 
+    else 
+    {
       throw new ForbiddenException(
         'Chat is not available during this game phase',
       );

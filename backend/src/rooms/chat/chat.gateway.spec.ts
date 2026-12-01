@@ -172,6 +172,26 @@ describe('ChatGateway', () => {
         }),
       );
     });
+
+    it('should emit CHAT_NOT_AVAILABLE for an ineligible game player', async () => {
+      chatService.sendMessage.mockRejectedValueOnce(
+        new ForbiddenException('Chat is not available to this player'),
+      );
+    
+      await gateway.handleSendMessage(
+        { roomId, content: 'Hello' },
+        client as never,
+      );
+    
+      expect(client.emit).toHaveBeenCalledWith('chat.error', {
+        code: 'CHAT_NOT_AVAILABLE',
+        message: 'Chat is not available during this game phase',
+      });
+    
+      // A rejected message must never be broadcast to the room.
+      expect(roomEmitter.emit).not.toHaveBeenCalled();
+    });
+
   });
 
   describe('handleGetHistory', () => {
