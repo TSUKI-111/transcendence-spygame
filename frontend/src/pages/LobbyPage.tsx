@@ -5,22 +5,9 @@ import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { socket } from "../socket";
-
-type RoomPlayer = {
-  id: number;
-  displayName: string;
-};
-
-type Room = {
-  id: string;
-  name: string;
-  host: RoomPlayer;
-  playersCount: number;
-  maxPlayers: number;
-  status: string;
-  isPrivate: boolean;
-  players: RoomPlayer[];
-};
+import type { GamePhaseEvent } from "../types/game";
+import { useAuth } from "../context/AuthContext";
+import type {Room, RoomPlayer} from "../types/game.ts";
 
 export default function LobbyPage() {
   console.log("LOBBY COMPONENT RENDERED");
@@ -29,6 +16,9 @@ export default function LobbyPage() {
   const { roomId } = useParams();
   const location = useLocation();
   const inviteCode = location.state?.inviteCode;
+  const { user } = useAuth();
+  const [startError, setStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
   async function leaveRoom(roomId: string) {
     try {
@@ -81,6 +71,13 @@ export default function LobbyPage() {
       });
     }
 
+    function onGamePhaseChanged(payload: GamePhaseEvent) {
+      navigate(`/rooms/${payload.roomId}/game/${payload.gameId}`, {
+        state: { phaseEvent: payload },
+      });
+    }
+
+    socket.on("room.game_phase_changed", onGamePhaseChanged);
     socket.on("connect", joinRoom);
     socket.on("room.player_joined", onPlayerJoined);
     socket.on("room.player_left", onPlayerLeft);
@@ -94,6 +91,7 @@ export default function LobbyPage() {
       socket.off("room.player_joined", onPlayerJoined);
       socket.off("room.player_left", onPlayerLeft);
       socket.off("room.host_changed", onHostChanged);
+      socket.off("room.game_phase_changed", onGamePhaseChanged);
     };
   }, [roomId]);
 
@@ -153,6 +151,24 @@ export default function LobbyPage() {
   ];
 
   if (!room) return <p>Loading room...</p>;
+  const isHost = user?.id === room.host.id;
+  const canStart = isHost && room.players.length >= 3 && !starting;
+
+  async function startGame() {
+    if (!roomId) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/start`, { method: "POST" });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to start game");
+      }
+    } catch (error) {
+      setStartError((error as Error).message);
+      setStarting(false);
+    }
+  }
 
   return (
     <main className="flex flex-col gap-6 p-8 text-white">
@@ -228,11 +244,17 @@ export default function LobbyPage() {
         </button>
         <button
           type="button"
-          className="h-12 flex-1 rounded-xl bg-lime-300 font-semibold text-slate-900"
-          onClick={() => navigate("/game/1")}
+          disabled={!canStart}
+          onClick={startGame}
+          className="h-12 flex-1 rounded-xl bg-lime-300 font-semibold text-slate-900 disabled:opacity-40"
         >
-          Start game
+          {isHost
+            ? starting
+              ? "Starting..."
+              : "Start game"
+            : "Waiting for host"}
         </button>
+        {startError && <p className="text-sm text-red-400">{startError}</p>}
       </div>
     </main>
   );

@@ -1,42 +1,162 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useParams, useLocation } from "react-router-dom";
 import RoleScreen from "../components/game/RoleScreen";
-import ClueScreen from "../components/game/ClueScreen"
-import VoteScreen from "../components/game/VoteScreen"
-import DiscussionScreen from "../components/game/DiscussionScreen"
-
+import ClueScreen from "../components/game/ClueScreen";
+import VoteScreen from "../components/game/VoteScreen";
+import DiscussionScreen from "../components/game/DiscussionScreen";
 import ava from "../assets/vite.svg";
+import { socket } from "../socket";
+import { useAuth } from "../context/AuthContext";
+import type {
+  GamePhaseEvent,
+  ServerPhase,
+  RoundResolvedEvent,
+  PlayerUpdatedEvent,
+  RoomPlayer,
+  ClueEvent,
+  GamePlayerView,
+} from "../types/game";
 
-
-export type Phase = "role" | "clue" | "discussion" | "vote" | "result";
-const phases: Phase[] = ["role", "clue", "discussion", "vote", "result"];
-const p1 = { id: 1, name: "jhon", detective: true, avatarurl: ava };
+export type Phase = "ROLE" | ServerPhase | "RESULT";
+const phases: Phase[] = [
+  "ROLE",
+  "CLUE_SUBMISSION",
+  "DISCUSSION",
+  "VOTING",
+  "RESULT",
+];
 
 export default function GamePage() {
-  const [phase, setPhase] = useState<Phase>("role");
   const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
+  const { roomId, gameId } = useParams();
+  const location = useLocation();
+  const { user } = useAuth();
+
+  const [phaseEvent, setPhaseEvent] = useState<GamePhaseEvent | null>(
+    location.state?.phaseEvent ?? null,
+  );
+  const [now, setNow] = useState(Date.now());
+  const [clues, setClues] = useState<ClueEvent[]>([]);
+  const [players, setPlayers] = useState<RoomPlayer[]>([]);
+  const [phaseTotal, setPhaseTotal] = useState(1);
+  const [outStatus, setOutStatus] = useState<
+    Record<number, "ELIMINATED" | "DEPARTED">
+  >({});
+  const [offline, setOffline] = useState<Record<number, boolean>>({});
+  const [lastRound, setLastRound] = useState<RoundResolvedEvent | null>(null);
+
+  // total length of the current phase, captured when a new phase arrives
+  useEffect(() => {
+    if (!phaseEvent) return;
+    const ms = new Date(phaseEvent.phaseEndsAt).getTime() - Date.now();
+    setPhaseTotal(Math.max(1, Math.ceil(ms / 1000)));
+  }, [phaseEvent]);
+
+  // player list, fetched once
+  useEffect(() => {
+    if (!roomId) return;
+    fetch(`/api/rooms/${roomId}`)
+      .then((res) => res.json())
+      .then((data) => setPlayers(data.players));
+  }, [roomId]);
+
+  // clock tick for the countdown
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // socket: join room + game listeners
+  useEffect(() => {
+    if (!roomId) return;
+
+    function joinRoom() {
+      socket.emit("room.join", { roomId });
+    }
+    function onPhaseChanged(payload: GamePhaseEvent) {
+      setPhaseEvent(payload);
+    }
+    function onClueSubmitted(payload: ClueEvent) {
+      setClues((prev) => [...prev, payload]);
+    }
+    function onPlayerUpdated(payload: PlayerUpdatedEvent) {
+      const status = payload.participationStatus;
+      if (status) {
+        setOutStatus((prev) => ({ ...prev, [payload.userId]: status }));
+      }
+      if (payload.connectionStatus) {
+        setOffline((prev) => ({
+          ...prev,
+          [payload.userId]: payload.connectionStatus === "DISCONNECTED",
+        }));
+      }
+    }
+    function onRoundResolved(payload: RoundResolvedEvent) {
+      setLastRound(payload);
+    }
+
+    socket.on("connect", joinRoom);
+    socket.on("room.game_phase_changed", onPhaseChanged);
+    socket.on("room.game_clue_submitted", onClueSubmitted);
+    socket.on("room.game_player_updated", onPlayerUpdated);
+    socket.on("room.game_round_resolved", onRoundResolved);
+
+    if (socket.connected) joinRoom();
+    else socket.connect();
+
+    return () => {
+      socket.off("connect", joinRoom);
+      socket.off("room.game_phase_changed", onPhaseChanged);
+      socket.off("room.game_clue_submitted", onClueSubmitted);
+      socket.off("room.game_player_updated", onPlayerUpdated);
+      socket.off("room.game_round_resolved", onRoundResolved);
+    };
+  }, [roomId]);
+
+  function submitClue(text: string) {
+    socket.emit("game.submit_clue", { gameId, clue: text });
+  }
+
+  function submitVote(targetUserId: number) {
+    socket.emit("game.submit_vote", { gameId, targetUserId });
+  }
+  const phase: Phase = phaseEvent ? phaseEvent.phase : "ROLE";
   const currentStep = phases.indexOf(phase);
+
+  const secondsLeft = phaseEvent
+    ? Math.max(
+        0,
+        Math.ceil((new Date(phaseEvent.phaseEndsAt).getTime() - now) / 1000),
+      )
+    : 0;
+
+  const roundClues = clues.filter(
+    (c) => c.roundNumber === phaseEvent?.roundNumber,
+  );
+
+  const gamePlayers: GamePlayerView[] = players.map((p) => ({
+    ...p,
+    out: outStatus[p.id] ?? null,
+    offline: offline[p.id] ?? false,
+  }));
+
+  const lastRoundText = !lastRound
+    ? null
+    : lastRound.outcome === "ELIMINATED"
+      ? `${players.find((p) => p.id === lastRound.eliminatedUserId)?.displayName ?? "?"} was eliminated (${lastRound.eliminatedRole})`
+      : lastRound.outcome === "TIE"
+        ? "Tie: nobody eliminated"
+        : "No votes: nobody eliminated";
 
   return (
     <main className="p-6">
-      <div className="flex gap-2 mb-4">
-        {phases.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setPhase(p)}
-            className={phase === p ? "border p-2 bg-violet-600" : "border p-2"}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
-
       <div className="flex justify-between" id="game header">
         <div className="flex items-center gap-6">
           <h1>
             lobby <span className="font-mono"> F8X334H </span>
           </h1>
-          <p>round 1 / 5</p>
+          <p>round {phaseEvent?.roundNumber ?? 1}</p>
+          <p>{secondsLeft}s</p>
         </div>
         <div className="flex flex-1 max-w-xl mx-4">
           {steps.map((step, i) => (
@@ -60,19 +180,45 @@ export default function GamePage() {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <img
-            src={p1.avatarurl}
-            className="h-8 w-8 rounded-full object-cover"
-          />
-          <span>{p1.name}</span>
+          <img src={ava} className="h-8 w-8 rounded-full object-cover" />
+          <span>{user?.displayName}</span>
         </div>
       </div>
 
-      {phase === "role" && <RoleScreen />}
-      {phase === "clue" &&  <ClueScreen />}
-      {phase === "discussion" && <DiscussionScreen />}
-      {phase === "vote" && <VoteScreen />}
-      {phase === "result" && <p>Result screen</p>}
+      {lastRoundText && (
+        <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
+      )}
+
+      {phase === "ROLE" && <RoleScreen />}
+      {phase === "CLUE_SUBMISSION" && (
+        <ClueScreen
+          players={gamePlayers}
+          clues={roundClues}
+          meId={user?.id ?? null}
+          secondsLeft={secondsLeft}
+          totalSeconds={phaseTotal}
+          onSubmitClue={submitClue}
+        />
+      )}
+      {phase === "DISCUSSION" && (
+        <DiscussionScreen
+          players={gamePlayers}
+          clues={roundClues}
+          secondsLeft={secondsLeft}
+          totalSeconds={phaseTotal}
+        />
+      )}
+      {phase === "VOTING" && (
+        <VoteScreen
+          players={gamePlayers}
+          clues={roundClues}
+          meId={user?.id ?? null}
+          secondsLeft={secondsLeft}
+          totalSeconds={phaseTotal}
+          onSubmitVote={submitVote}
+        />
+      )}
+      {/* {phase === "RESULT" && <p>Result screen</p>} */}
     </main>
   );
 }
