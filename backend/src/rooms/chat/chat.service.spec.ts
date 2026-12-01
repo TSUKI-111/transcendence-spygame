@@ -101,7 +101,16 @@ describe('ChatService', () => {
 
       prisma.room.findUnique.mockResolvedValueOnce({
         status: RoomStatus.IN_GAME,
-        game: { phase: GamePhase.DISCUSSION },
+        game: {
+          phase: GamePhase.DISCUSSION,
+          phaseEndsAt: new Date(Date.now() + 60_000),
+          players: [
+            {
+              participationStatus: 'ACTIVE',
+              connectionStatus: 'CONNECTED',
+            },
+          ],
+        },
       });
 
       mockMessageCreation(ChatChannel.DISCUSSION);
@@ -178,6 +187,123 @@ describe('ChatService', () => {
 
       expect(prisma.chatMessage.create).not.toHaveBeenCalled();
     });
+
+    it('should reject discussion messages from eliminated players', async () => {
+      mockMembership();
+    
+      prisma.room.findUnique.mockResolvedValueOnce({
+        status: RoomStatus.IN_GAME,
+        game: {
+          phase: GamePhase.DISCUSSION,
+          phaseEndsAt: new Date(Date.now() + 60_000),
+          players: [
+            {
+              participationStatus: 'ELIMINATED',
+              connectionStatus: 'CONNECTED',
+            },
+          ],
+        },
+      });
+    
+      mockMessageCreation(ChatChannel.DISCUSSION);
+    
+      await expect(
+        service.sendMessage(roomId, userId, 'Hello everyone'),
+      ).rejects.toThrow(ForbiddenException);
+    
+      expect(prisma.chatMessage.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        description: 'departed players',
+        players: [
+          {
+            participationStatus: 'DEPARTED',
+            connectionStatus: 'CONNECTED',
+          },
+        ],
+      },
+      {
+        description: 'disconnected players',
+        players: [
+          {
+            participationStatus: 'ACTIVE',
+            connectionStatus: 'DISCONNECTED',
+          },
+        ],
+      },
+      {
+        description: 'users who are not game participants',
+        players: [],
+      },
+    ])('should reject discussion messages from $description', async ({ players }) => {
+      mockMembership();
+    
+      prisma.room.findUnique.mockResolvedValueOnce({
+        status: RoomStatus.IN_GAME,
+        game: {
+          phase: GamePhase.DISCUSSION,
+          phaseEndsAt: new Date(Date.now() + 60_000),
+          players,
+        },
+      });
+    
+      await expect(
+        service.sendMessage(roomId, userId, 'Hello everyone'),
+      ).rejects.toThrow(ForbiddenException);
+    
+      expect(prisma.chatMessage.create).not.toHaveBeenCalled();
+    });
+
+    it('should reject messages after the discussion deadline', async () => {
+      mockMembership();
+    
+      prisma.room.findUnique.mockResolvedValueOnce({
+        status: RoomStatus.IN_GAME,
+        game: {
+          phase: GamePhase.DISCUSSION,
+          phaseEndsAt: new Date(Date.now() - 1_000),
+          players: [
+            {
+              participationStatus: 'ACTIVE',
+              connectionStatus: 'CONNECTED',
+            },
+          ],
+        },
+      });
+    
+      await expect(
+        service.sendMessage(roomId, userId, 'Too late'),
+      ).rejects.toThrow(ForbiddenException);
+    
+      expect(prisma.chatMessage.create).not.toHaveBeenCalled();
+    });
+
+    it('should reject discussion messages when the deadline is missing', async () => {
+      mockMembership();
+    
+      prisma.room.findUnique.mockResolvedValueOnce({
+        status: RoomStatus.IN_GAME,
+        game: {
+          phase: GamePhase.DISCUSSION,
+          phaseEndsAt: null,
+          players: [
+            {
+              participationStatus: 'ACTIVE',
+              connectionStatus: 'CONNECTED',
+            },
+          ],
+        },
+      });
+    
+      await expect(
+        service.sendMessage(roomId, userId, 'Hello'),
+      ).rejects.toThrow(ForbiddenException);
+    
+      expect(prisma.chatMessage.create).not.toHaveBeenCalled();
+    });
+
   });
 
   describe('getMessageHistory', () => {
