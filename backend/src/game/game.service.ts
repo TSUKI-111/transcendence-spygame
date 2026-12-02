@@ -216,6 +216,7 @@ export class GameService
 			{
 				id: true,
 				role: true,
+				participationStatus: true,
 			},
 		});
 
@@ -223,6 +224,13 @@ export class GameService
 		{
 			throw new Error("NOT_GAME_PARTICIPANT");
 		}
+
+
+		if (player.participationStatus === "DEPARTED")
+		{
+			throw new Error("PLAYER_NOT_ACTIVE");
+		}
+
 
 		// Retrieve clues from the current round
 		const round = await this.prisma.gameRound.findUnique(
@@ -350,6 +358,40 @@ export class GameService
 		}
 
 		return state;
+	}
+
+	async canReceiveGameEvents(gameId: string, userId: number): Promise<boolean>
+	{
+		// Reject invalid requests.
+		if (typeof gameId !== "string" || gameId.trim() === "" || !Number.isSafeInteger(userId) || userId <= 0)
+		{
+			return false;
+		}
+
+		// Check the player's status in this game.
+		const player = await this.prisma.gamePlayer.findUnique(
+		{
+			where:
+			{
+				gameId_userId:
+				{
+					gameId,
+					userId,
+				}
+			},
+			select:
+			{
+				participationStatus: true,
+			}
+		});
+
+		// Nonparticipants and departed players have no access
+		if (!player)
+		{
+			return false;
+		}
+
+		return (player.participationStatus === "ACTIVE" || player.participationStatus === "ELIMINATED");
 	}
 
 	async submitClue(gameId: string, userId: number, clue: string, nowMs?: number): Promise<AcceptedClue>
@@ -1100,8 +1142,9 @@ export class GameService
 					throw new Error("NOT_GAME_PARTICIPANT");
 				}
 
-				// ELIMINATED or DEPARTED players cannot rejoin active gameplay
-				if (player.participationStatus !== "ACTIVE")
+				// ACTIVE players and ELIMINATED spectators may reconnect.
+				// DEPARTED players permanently lose game access.
+				if (player.participationStatus !== "ACTIVE" && player.participationStatus !== "ELIMINATED")
 				{
 					throw new Error("PLAYER_NOT_ACTIVE");
 				}
@@ -1128,7 +1171,7 @@ export class GameService
 					{
 						id: player.id,
 						gameId,
-						participationStatus: "ACTIVE",
+						participationStatus: player.participationStatus,
 						connectionStatus: player.connectionStatus,
 					},
 					data:

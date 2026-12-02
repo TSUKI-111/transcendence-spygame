@@ -23,6 +23,7 @@ model User {
   displayName  String
   email        String   @unique
   passwordHash String
+  avatarId     Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

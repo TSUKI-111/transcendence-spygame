@@ -1,14 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { Socket } from 'socket.io';
 import { SessionService } from './session.service.js';
+import { SessionConnectionsService } from './session-connections.service.js';
 
 const COOKIE_NAME = '__Host-spygame_session';
+const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
 @Injectable()
 export class WsSessionAuthService {
   private readonly trustedOrigin: string;
 
-  constructor(private readonly sessions: SessionService) {
+  constructor(
+    private readonly sessions: SessionService,
+    private readonly connections: SessionConnectionsService,
+  ) {
     const origin = process.env.APP_ORIGIN;
 
     if (!origin) {
@@ -37,17 +43,51 @@ export class WsSessionAuthService {
       socket.handshake.headers.cookie,
     );
 
-    if (!token) {
-      throw new Error('Connexion requise');
+    if (!token || !TOKEN_PATTERN.test(token)) {
+      throw new Error('Session absente ou invalide');
     }
 
-    const user = await this.sessions.validate(token);
+    const tokenHash = createHash('sha256')
+      .update(token)
+      .digest('hex');
 
-    if (!user) {
-      throw new Error('Session invalide ou expirée');
+    const registration = this.connections.register(tokenHash, () => {
+      delete socket.data.user;
+
+      // Fermer le socket connecté.
+      socket.disconnect(true);
+
+      // Fermer aussi le transport si le handshake est encore en cours.
+      if (socket.conn.readyState !== 'closed') {
+        socket.conn.close();
+      }
+    });
+
+    const cleanup = (): void => {
+      registration.release();
+      socket.off('disconnect', cleanup);
+      socket.conn.off('close', cleanup);
+    };
+
+    socket.once('disconnect', cleanup);
+    socket.conn.once('close', cleanup);
+
+    try {
+      const user = await this.sessions.validate(token);
+
+      if (
+        !user ||
+        registration.isRevoked() ||
+        socket.conn.readyState !== 'open'
+      ) {
+        throw new Error('Session invalide ou expirée');
+      }
+
+      socket.data.user = user;
+    } catch (error) {
+      cleanup();
+      throw error;
     }
-
-    socket.data.user = user;
   }
 
   private readSessionCookie(header: string | undefined): string | null {

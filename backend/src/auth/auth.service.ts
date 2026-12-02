@@ -32,11 +32,13 @@ export class AuthService {
           displayName: dto.displayName.trim(),
           email: dto.email.toLowerCase(),
           passwordHash,
+          avatarId: dto.avatarId,
         },
         select: {
           id: true,
           username: true,
           displayName: true,
+          avatarId: true,
         },
       });
 
@@ -93,6 +95,7 @@ export class AuthService {
       id: true,
       username: true,
       displayName: true,
+      avatarId: true,
     },
   });
 
@@ -123,6 +126,7 @@ export class AuthService {
           id: true,
           username: true,
           displayName: true,
+          avatarId: true,
         },
       });
 
