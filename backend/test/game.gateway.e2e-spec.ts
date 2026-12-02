@@ -63,6 +63,7 @@ describe('GameGateway Socket.IO E2E', () => {
           provide: GameEventsService,
           useValue: {
             subscribe: vi.fn().mockReturnValue(vi.fn())},
+        },
         {
           provide: RoomsService,
           useValue: { verifyPlayerMembership: vi.fn() },
