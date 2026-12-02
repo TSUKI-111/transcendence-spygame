@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { GameGateway } from './game.gateway.js';
 import type { GameService } from './game.service.js';
+import type {GameEvent} from './contracts/game-event.type.js';
 import type { GameEventsService } from './game-events.service.js';
 import type { Socket, Server } from 'socket.io';
 describe('GameGateway', () => {
@@ -10,14 +11,15 @@ describe('GameGateway', () => {
     let submitClue: ReturnType<typeof vi.fn>;
     let submitVote: ReturnType<typeof vi.fn>;
     let gameEvents: {subscribe: ReturnType<typeof vi.fn>};
-
+    let canReceiveGameEvents: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         getPlayerState = vi.fn();
         submitClue = vi.fn();
         submitVote = vi.fn();
+        canReceiveGameEvents = vi.fn();
 
-        const gameService = {getPlayerState, submitClue, submitVote} as unknown as GameService;
+        const gameService = {getPlayerState, submitClue, submitVote, canReceiveGameEvents} as unknown as GameService;
         gameEvents = {subscribe: vi.fn().mockReturnValue(vi.fn())};
 
         gateway = new GameGateway(gameService as unknown as GameService, gameEvents as unknown as GameEventsService);
@@ -250,4 +252,93 @@ describe('GameGateway', () => {
         gateway.onModuleDestroy();
         expect(unsubscribe).toHaveBeenCalledOnce();
     });
+    it('should broadcast only to authorized players', async () => {
+        const alice = {data: {user: {id: 42}}, emit: vi.fn()};
+        const bob = {data: {user: {id: 99}}, emit: vi.fn()};
+        const charlie = {data: {user: {id: 100}}, emit: vi.fn()};
+        const server = {in: vi.fn().mockReturnThis(), fetchSockets: vi.fn().mockResolvedValue([alice, bob, charlie])};
+        canReceiveGameEvents.mockImplementation(async (gameId: string, userId: number) => userId !== 100);
+        gateway.afterInit(server as unknown as Server);
+        const listener = gameEvents.subscribe.mock.calls[0][0] as (event: GameEvent) => Promise<void>;
+        const event: GameEvent = {
+            name: "game.phase_changed",
+            roomId: "room-123",
+            payload: {
+                gameId: "game-123",
+                phase: "DISCUSSION",
+                roundNumber: 1,
+                phaseEndsAt: new Date().toISOString(),
+            },
+        };
+        await listener(event);
+        expect(alice.emit).toHaveBeenCalledWith(event.name, event.payload);
+        expect(bob.emit).toHaveBeenCalledWith(event.name, event.payload);
+        expect(charlie.emit).not.toHaveBeenCalled();
+        expect(canReceiveGameEvents).toHaveBeenCalledTimes(3);
+    });
+
+    it('should authorize once for multiple sockets of the same user', async () => {
+        const aliceTab1 = {data: {user: {id: 42}}, emit: vi.fn()};
+        const aliceTab2 = {data: {user: {id: 42}}, emit: vi.fn()};
+        const server = {in: vi.fn().mockReturnThis(), fetchSockets: vi.fn().mockResolvedValue([aliceTab1, aliceTab2])};
+        canReceiveGameEvents.mockResolvedValue(true);
+        gateway.afterInit(server as unknown as Server);
+        const listener = gameEvents.subscribe.mock.calls[0][0] as (event: GameEvent) => Promise<void>;
+        const event: GameEvent = {
+            name: "game.phase_changed",
+            roomId: "room-123",
+            payload: {
+                gameId: "game-123",
+                phase: "DISCUSSION",
+                roundNumber: 1,
+                phaseEndsAt: new Date().toISOString(),
+            },
+        };
+        await listener(event);
+        expect(aliceTab1.emit).toHaveBeenCalledWith(event.name, event.payload);
+        expect(aliceTab2.emit).toHaveBeenCalledWith(event.name, event.payload);
+        expect(canReceiveGameEvents).toHaveBeenCalledTimes(1);
+        expect(canReceiveGameEvents).toHaveBeenCalledWith(event.payload.gameId, 42);
+    })
+
+    it('should deny event delivery if authorization check fails', async () => {
+        const alice = {data: {user: {id: 42}}, emit: vi.fn()};
+        const server = {in: vi.fn().mockReturnThis(), fetchSockets: vi.fn().mockResolvedValue([alice])};
+        canReceiveGameEvents.mockRejectedValue(new Error('Authorization check failed'));
+        gateway.afterInit(server as unknown as Server);
+        const listener = gameEvents.subscribe.mock.calls[0][0] as (event: GameEvent) => Promise<void>;
+        const event: GameEvent = {
+            name: "game.phase_changed",
+            roomId: "room-123",
+            payload: {
+                gameId: "game-123",
+                phase: "DISCUSSION",
+                roundNumber: 1,
+                phaseEndsAt: new Date().toISOString(),
+            },
+        };
+        await listener(event);
+        expect(alice.emit).not.toHaveBeenCalled();
+        expect(canReceiveGameEvents).toHaveBeenCalledWith(event.payload.gameId, 42);
+    })
+
+    it('should skip unauthenticated sockets', async () => {
+        const unauthenticatedSocket = {data: {}, emit: vi.fn()};
+        const server = {in: vi.fn().mockReturnThis(), fetchSockets: vi.fn().mockResolvedValue([unauthenticatedSocket])};
+        gateway.afterInit(server as unknown as Server);
+        const listener = gameEvents.subscribe.mock.calls[0][0] as (event: GameEvent) => Promise<void>;
+        const event: GameEvent = {
+            name: "game.phase_changed",
+            roomId: "room-123",
+            payload: {
+                gameId: "game-123",
+                phase: "DISCUSSION",
+                roundNumber: 1,
+                phaseEndsAt: new Date().toISOString(),
+            },
+        };
+        await listener(event);
+        expect(canReceiveGameEvents).not.toHaveBeenCalled();
+        expect(unauthenticatedSocket.emit).not.toHaveBeenCalled();
+    })
 });

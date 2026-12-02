@@ -44,11 +44,32 @@ export class GameGateway implements OnGatewayInit, OnModuleDestroy {
     server: Server,
     event: GameEvent,
   ): Promise<void> {
+      console.log('DEBUG 1: Handler started');
     const sockets = await server.in(event.roomId).fetchSockets();
+    const authorization = new Map<number, boolean>();
 
-    console.log(
-      `Received ${event.name}; found ${sockets.length} sockets`,
-    );
+    for (const socket of sockets)
+    {
+      const user = socket.data.user as AuthenticatedUser | undefined;
+      if (!user || !Number.isSafeInteger(user.id) || user.id <= 0) {
+        continue;}
+      
+        if(!authorization.has(user.id)) {
+        try{
+          const canReceive = await this.gameService.canReceiveGameEvents(
+            event.payload.gameId,
+            user.id,
+          );
+          authorization.set(user.id, canReceive);
+        } catch (error) {
+          authorization.set(user.id, false);
+          console.error('Game authorization failed', error);
+        }
+      }
+      if(authorization.get(user.id) === true){
+        socket.emit(event.name, event.payload);
+      }
+    }
   }
 
   @SubscribeMessage('game.get_state')
