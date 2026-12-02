@@ -13,7 +13,7 @@ from JavaScript.
 
 | Method | URL | Request body | Success |
 |---|---|---|---|
-| POST | /api/auth/register | username, displayName, email, password | 201 — PublicUser |
+| POST | /api/auth/register | username, displayName, email, password, optional avatarId (1–8) | 201 — PublicUser |
 | POST | /api/auth/login | email, password | 200 — message + session cookie |
 | GET | /api/auth/me | None | 200 — PublicUser |
 | PUT | /api/auth/me | displayName | 200 — updated PublicUser |
@@ -30,11 +30,16 @@ type PublicUser = {
   id: number;
   username: string;
   displayName: string;
+  avatarId: number | null;
   avatarUrl: string | null;
 };
 ```
 
-When avatarUrl is null, the frontend must display a default avatar.
+`avatarId` is an integer from 1 to 8. An omitted registration field is stored
+as `null`; explicit `null`, strings, URLs, booleans, arrays, objects, decimals
+and values outside 1–8 are rejected with HTTP 400. When `avatarId` is null,
+the frontend displays preset avatar 1. `avatarUrl` remains for compatibility
+and is currently null.
 
 ## Validation
 
@@ -43,6 +48,7 @@ Registration:
 - displayName: 1–50 characters; cannot contain only whitespace.
 - email: valid email address, maximum 254 characters.
 - password: 15–128 characters.
+- avatarId: optional integer from 1 to 8; no implicit string conversion.
 
 Login:
 - email: valid email address, maximum 254 characters.
@@ -93,9 +99,9 @@ Completed:
 - Manual checks of registration, login, logout and protected access.
 - Manual checks of invalid, expired and revoked sessions.
 - Manual checks of profile validation and origin validation.
-- Automated authentication lifecycle test on spygame_m2_test.
+- Automated authentication lifecycle test on transcendence_test.
 
 Pending:
-- Browser integration with M3, including the default avatar.
+- Browser integration with M3, including the avatar-1 fallback.
 - Real-session integration confirmation with M4.
-- Confirmation of the User/profile model review with M5.
+- M5 review of the additive avatarId migration.

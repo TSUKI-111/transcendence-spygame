@@ -13,6 +13,7 @@ const PUBLIC_USER_SELECT = {
     id : true,
     username : true,
     displayName : true,
+    avatarId : true,
 } satisfies Prisma.UserSelect;
 
 @Injectable()

@@ -4,6 +4,7 @@ type PublicUserSource = {
   id: number;
   username: string;
   displayName: string;
+  avatarId: number | null;
 };
 
 export function toPublicUser(user: PublicUserSource): PublicUser {
@@ -11,6 +12,7 @@ export function toPublicUser(user: PublicUserSource): PublicUser {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
+    avatarId: user.avatarId,
     avatarUrl: null,
   };
 }

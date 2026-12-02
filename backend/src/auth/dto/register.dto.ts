@@ -1,9 +1,13 @@
 import {
   IsEmail,
+  IsInt,
   IsString,
   Length,
   Matches,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class RegisterDto {
@@ -29,4 +33,10 @@ export class RegisterDto {
   @IsString()
   @Length(15, 128)
   password!: string;
+
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(8)
+  avatarId?: number;
 }
