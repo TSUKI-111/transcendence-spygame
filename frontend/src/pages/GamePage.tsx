@@ -1,42 +1,103 @@
-import { useState } from "react";
+import { useParams, useLocation, useNavigate } from "react-router-dom";
 import RoleScreen from "../components/game/RoleScreen";
-import ClueScreen from "../components/game/ClueScreen"
-import VoteScreen from "../components/game/VoteScreen"
-import DiscussionScreen from "../components/game/DiscussionScreen"
-
+import ClueScreen from "../components/game/ClueScreen";
+import VoteScreen from "../components/game/VoteScreen";
+import DiscussionScreen from "../components/game/DiscussionScreen";
+import ResultScreen from "../components/game/ResultScreen";
 import ava from "../assets/vite.svg";
+import { useAuth } from "../context/AuthContext";
+import { useCountdown } from "../hooks/useCountdown";
+import type {
+  ServerPhase,
+  GamePlayerView,
+} from "../types/game";
+import { useGame } from "../hooks/useGame";
 
-
-export type Phase = "role" | "clue" | "discussion" | "vote" | "result";
-const phases: Phase[] = ["role", "clue", "discussion", "vote", "result"];
-const p1 = { id: 1, name: "jhon", detective: true, avatarurl: ava };
+export type Phase = "ROLE" | ServerPhase | "RESULT";
+const phases: Phase[] = [
+  "ROLE",
+  "CLUE_SUBMISSION",
+  "DISCUSSION",
+  "VOTING",
+  "RESULT",
+];
+const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
 
 export default function GamePage() {
-  const [phase, setPhase] = useState<Phase>("role");
-  const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
+  const { roomId, gameId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+const {
+  clues,
+  players,
+  phaseEvent,
+  outStatus,
+  offline,
+  lastRound,
+  clueError,
+  myState,
+  finalResult,
+  submitClue,
+  submitVote,
+} = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
+
+const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
+  async function leaveAfterGame() {
+    try {
+      await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
+    } catch {
+      navigate("/play");
+      return;
+    }
+    navigate("/play");
+  }
+
+  const phase: Phase = finalResult
+    ? "RESULT"
+    : phaseEvent
+      ? phaseEvent.phase
+      : "ROLE";
   const currentStep = phases.indexOf(phase);
+
+  const roundClues = clues.filter(
+    (c) => c.roundNumber === phaseEvent?.roundNumber,
+  );
+
+  const gamePlayers: GamePlayerView[] = players.map((p) => ({
+    ...p,
+    out: outStatus[p.id] ?? null,
+    offline: offline[p.id] ?? false,
+  }));
+
+  const lastRoundText = !lastRound
+    ? null
+    : lastRound.outcome === "ELIMINATED"
+      ? `${players.find((p) => p.id === lastRound.eliminatedUserId)?.displayName ?? "?"} was eliminated (${lastRound.eliminatedRole})`
+      : lastRound.outcome === "TIE"
+        ? "Tie: nobody eliminated"
+        : "No votes: nobody eliminated";
 
   return (
     <main className="p-6">
-      <div className="flex gap-2 mb-4">
-        {phases.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setPhase(p)}
-            className={phase === p ? "border p-2 bg-violet-600" : "border p-2"}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
-
       <div className="flex justify-between" id="game header">
         <div className="flex items-center gap-6">
           <h1>
             lobby <span className="font-mono"> F8X334H </span>
           </h1>
-          <p>round 1 / 5</p>
+          {myState && (
+            <span
+              className={
+                myState.role === "SPY" ? "text-red-400" : "text-lime-300"
+              }
+            >
+              {myState.role === "SPY"
+                ? "You are the Spy"
+                : `Detective · word: ${myState.secretWord}`}
+            </span>
+          )}
+          <p>round {phaseEvent?.roundNumber ?? 1}</p>
+          <p>{secondsLeft}s</p>
         </div>
         <div className="flex flex-1 max-w-xl mx-4">
           {steps.map((step, i) => (
@@ -60,19 +121,62 @@ export default function GamePage() {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <img
-            src={p1.avatarurl}
-            className="h-8 w-8 rounded-full object-cover"
-          />
-          <span>{p1.name}</span>
+          <img src={ava} className="h-8 w-8 rounded-full object-cover" />
+          <span>{user?.displayName}</span>
         </div>
       </div>
 
-      {phase === "role" && <RoleScreen />}
-      {phase === "clue" &&  <ClueScreen />}
-      {phase === "discussion" && <DiscussionScreen />}
-      {phase === "vote" && <VoteScreen />}
-      {phase === "result" && <p>Result screen</p>}
+      {lastRoundText && (
+        <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
+      )}
+
+      {phase === "ROLE" && <RoleScreen />}
+      {phase === "CLUE_SUBMISSION" && (
+        <ClueScreen
+          players={gamePlayers}
+          clues={roundClues}
+          meId={user?.id ?? null}
+          secondsLeft={secondsLeft}
+          error={clueError}
+          totalSeconds={phaseTotal}
+          onSubmitClue={submitClue}
+        />
+      )}
+      {phase === "DISCUSSION" && (
+        <DiscussionScreen
+          players={gamePlayers}
+          clues={roundClues}
+          secondsLeft={secondsLeft}
+          totalSeconds={phaseTotal}
+        />
+      )}
+      {phase === "VOTING" && (
+        <VoteScreen
+          players={gamePlayers}
+          clues={roundClues}
+          meId={user?.id ?? null}
+          secondsLeft={secondsLeft}
+          totalSeconds={phaseTotal}
+          onSubmitVote={submitVote}
+        />
+      )}
+      {phase === "RESULT" && finalResult && (
+        <ResultScreen
+          result={finalResult}
+          players={gamePlayers}
+          myRole={myState?.role ?? null}
+          onLeave={leaveAfterGame}
+        />
+      )}
+      {phase !== "RESULT" && (
+        <button
+          type="button"
+          onClick={leaveAfterGame}
+          className="rounded-lg border border-red-500/50 px-3 text-sm text-red-400"
+        >
+          Leave game
+        </button>
+      )}
     </main>
   );
 }

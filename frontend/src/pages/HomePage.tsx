@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
 import img from "../assets/detectives-victory.png";
-// import img from "../assets/spy_side_panel_2.png"
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -17,7 +16,7 @@ export default function HomePage() {
         <div>
           <button
             id="login"
-            className="mr-3 border rounded-xl w-30 mt-2 h-10"
+            className="mr-3 border rounded-xl w-30 mt-2 h-10 bg-cyan-500 hover:bg-indigo-700"
             onClick={() => navigate("/login")}
             type="button"
           >
@@ -26,7 +25,7 @@ export default function HomePage() {
           </button>
           <button
             id="register"
-            className="ml-3 border rounded-xl w-30 mt-2 h-10 shadow-lg bg-violet-500"
+            className="ml-3 border rounded-xl w-30 mt-2 h-10 shadow-lg bg-cyan-500 hover:bg-indigo-700"
             onClick={() => navigate("/register")}
             type="button"
           >
