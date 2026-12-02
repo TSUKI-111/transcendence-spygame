@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from "react-router-dom";
-import homeimg from "../assets/icons/home.png";
 import roomsimg from "../assets/icons/rooms.png";
 import playimg from "../assets/icons/crown.png";
 import { useAuth } from "../context/AuthContext";

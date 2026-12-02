@@ -7,4 +7,4 @@ export const socket = io({
 });
 
 socket.on("connect", () => console.log("socket connected", socket.id));
-socket.on("connect_error", (err) => console.log("socket error:", err.message));
+socket.on("connect_error", (err: Error) => console.log("socket error:", err.message));
