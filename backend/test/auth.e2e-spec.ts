@@ -34,6 +34,7 @@ describe('Authentication — parcours complet', () => {
     displayName: 'Auth Test',
     email: `auth_${suffix}@example.com`,
     password: 'Une phrase secrete pour tester',
+    avatarId: 1,
   };
 
   beforeAll(async () => {
@@ -130,6 +131,7 @@ describe('Authentication — parcours complet', () => {
       id: expect.any(Number),
       username: account.username,
       displayName: account.displayName,
+      avatarId: account.avatarId,
       avatarUrl: null,
     };
 
@@ -242,7 +244,7 @@ describe('Authentication — parcours complet', () => {
   }, 30_000);
 
 
-    it('un utilisateur modifie uniquement son propre profil', async () => {
+  it('un utilisateur modifie uniquement son propre profil', async () => {
     if (!app || !databaseVerified) {
       throw new Error('Application ou base de test non initialisée');
     }
@@ -255,6 +257,7 @@ describe('Authentication — parcours complet', () => {
       displayName: 'Profile A',
       email: `profile_a_${testSuffix}@example.com`,
       password: 'Une phrase secrete pour tester',
+      avatarId: 1,
     };
 
     const accountB = {
@@ -262,6 +265,7 @@ describe('Authentication — parcours complet', () => {
       displayName: 'Profile B',
       email: `profile_b_${testSuffix}@example.com`,
       password: 'Une phrase secrete pour tester',
+      avatarId: 8,
     };
 
     async function loginAccount(
@@ -326,6 +330,7 @@ describe('Authentication — parcours complet', () => {
         id: idA,
         username: accountA.username,
         displayName: 'Profile A Updated',
+        avatarId: accountA.avatarId,
         avatarUrl: null,
       };
 
@@ -333,6 +338,7 @@ describe('Authentication — parcours complet', () => {
         id: idB,
         username: accountB.username,
         displayName: accountB.displayName,
+        avatarId: accountB.avatarId,
         avatarUrl: null,
       };
 
@@ -400,6 +406,68 @@ describe('Authentication — parcours complet', () => {
               username: accountB.username,
             },
           ],
+        },
+      });
+    }
+  }, 30_000);
+
+  it('valide strictement les avatars prédéfinis à l’inscription', async () => {
+    if (!app || !databaseVerified) {
+      throw new Error('Application ou base de test non initialisée');
+    }
+
+    const server = app.getHttpServer();
+    const testSuffix = randomBytes(8).toString('hex');
+    const baseAccount = {
+      username: `avatar_${testSuffix}`,
+      displayName: 'Avatar Test',
+      email: `avatar_${testSuffix}@example.com`,
+      password: 'Une phrase secrete pour tester',
+    };
+
+    try {
+      const withoutAvatar = await request(server)
+        .post('/auth/register')
+        .set('Origin', ORIGIN)
+        .send(baseAccount)
+        .expect(201);
+
+      expect(withoutAvatar.body).toEqual({
+        id: expect.any(Number),
+        username: baseAccount.username,
+        displayName: baseAccount.displayName,
+        avatarId: null,
+        avatarUrl: null,
+      });
+
+      const invalidValues: unknown[] = [
+        null,
+        '1',
+        'https://example.com/avatar.png',
+        true,
+        [],
+        {},
+        0,
+        9,
+        1.5,
+      ];
+
+      for (const [index, avatarId] of invalidValues.entries()) {
+        await request(server)
+          .post('/auth/register')
+          .set('Origin', ORIGIN)
+          .send({
+            ...baseAccount,
+            username: `avatar_${testSuffix}_${index}`,
+            email: `avatar_${testSuffix}_${index}@example.com`,
+            avatarId,
+          })
+          .expect(400);
+      }
+    } finally {
+      await prisma.user.deleteMany({
+        where: {
+          email: { startsWith: `avatar_${testSuffix}` },
         },
       });
     }

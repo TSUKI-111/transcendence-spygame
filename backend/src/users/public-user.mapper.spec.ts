@@ -7,6 +7,7 @@ describe('toPublicUser', () => {
       id: 1,
       username: 'simo_04',
       displayName: 'Simo',
+      avatarId: 3,
       email: 'simo@example.com',
       passwordHash: 'fake-hash-for-test',
       createdAt: new Date(),
@@ -19,6 +20,7 @@ describe('toPublicUser', () => {
       id: 1,
       username: 'simo_04',
       displayName: 'Simo',
+      avatarId: 3,
       avatarUrl: null,
     });
 

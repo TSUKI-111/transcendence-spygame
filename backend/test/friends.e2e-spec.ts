@@ -37,6 +37,7 @@ describe('Friends — réciprocité et isolation', () => {
       displayName: `${label}_${suffix}`,
       email: `friend_${label}_${suffix}@example.com`,
       password: 'Une phrase secrete pour tester',
+      avatarId: label === 'b' ? 8 : 1,
     };
   }
 
@@ -144,6 +145,7 @@ describe('Friends — réciprocité et isolation', () => {
         id,
         username: account.username,
         displayName: account.displayName,
+        avatarId: account.avatarId,
         avatarUrl: null,
       };
 
