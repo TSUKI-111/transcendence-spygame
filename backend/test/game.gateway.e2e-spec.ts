@@ -1,4 +1,4 @@
-
+import { GameEventsService } from '../src/game/game-events.service.js';
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
@@ -59,6 +59,11 @@ describe('GameGateway Socket.IO E2E', () => {
         RoomGateway,
         RoomEventsPublisher,
         GameGateway,
+        {
+          provide: GameEventsService,
+          useValue: {
+            subscribe: vi.fn().mockReturnValue(vi.fn())},
+        },
         {
           provide: RoomsService,
           useValue: { verifyPlayerMembership: vi.fn() },
