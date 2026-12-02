@@ -7,6 +7,7 @@ import { SessionAuthGuard } from './guards/session-auth.guard.js';
 import { PasswordService } from './password.service.js';
 import { SessionService } from './session.service.js';
 import { WsSessionAuthService } from './ws-session-auth.service.js';
+import { SessionConnectionsService } from './session-connections.service.js';
 
 @Module({
   imports: [PrismaModule],
@@ -18,7 +19,13 @@ import { WsSessionAuthService } from './ws-session-auth.service.js';
     PasswordService,
     SessionService,
     WsSessionAuthService,
+    SessionConnectionsService,
   ],
-  exports: [RequireUserGuard, SessionAuthGuard, SessionService, WsSessionAuthService],
+  exports: [
+    RequireUserGuard,
+    SessionAuthGuard,
+    SessionService,
+    WsSessionAuthService,
+  ],
 })
 export class AuthModule {}
