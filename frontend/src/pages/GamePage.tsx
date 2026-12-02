@@ -28,28 +28,28 @@ const phases: Phase[] = [
   "VOTING",
   "RESULT",
 ];
+const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
 
 export default function GamePage() {
-  const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
   const { roomId, gameId } = useParams();
   const location = useLocation();
   const { user } = useAuth();
-
-  const [phaseEvent, setPhaseEvent] = useState<GamePhaseEvent | null>(
-    location.state?.phaseEvent ?? null,
-  );
+  
   const [now, setNow] = useState(Date.now());
   const [clues, setClues] = useState<ClueEvent[]>([]);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
+  const [phaseEvent, setPhaseEvent] = useState<GamePhaseEvent | null>(
+    location.state?.phaseEvent ?? null,
+  );
   const [phaseTotal, setPhaseTotal] = useState(1);
   const [outStatus, setOutStatus] = useState<
-    Record<number, "ELIMINATED" | "DEPARTED">
+  Record<number, "ELIMINATED" | "DEPARTED">
   >({});
   const [offline, setOffline] = useState<Record<number, boolean>>({});
   const [lastRound, setLastRound] = useState<RoundResolvedEvent | null>(null);
   const [clueError, setClueError] = useState<string | null>(null);
   const [myState, setMyState] = useState<PlayerGameState | null>(null);
-
+  
   function submitClue(text: string) {
     setClueError(null);
     socket.emit(
@@ -61,7 +61,7 @@ export default function GamePage() {
     );
   }
 
-  // total length of the current phase, captured when a new phase arrives
+  // time of current phase
   useEffect(() => {
     if (!phaseEvent) return;
     const ms = new Date(phaseEvent.phaseEndsAt).getTime() - Date.now();

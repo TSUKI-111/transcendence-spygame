@@ -6,6 +6,7 @@ import regimg from "../assets/register-agent.png";
 import userimg from "../assets/icons/user.png";
 import mailimg from "../assets/icons/email.png";
 import passimg from "../assets/icons/password.png";
+import {AVATARS} from "../avatars.ts"
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -14,6 +15,7 @@ export default function RegisterPage() {
   const [pass1, setPass1] = useState("");
   const [pass2, setPass2] = useState("");
   const [error, setError] = useState("");
+  const [avatarId, setAvatarId] = useState(1);
 
   const navigate = useNavigate();
 
@@ -31,7 +33,12 @@ export default function RegisterPage() {
         method: "POST",
         headers: { "Content-type": "application/json " },
         credentials: "same-origin",
-        body: JSON.stringify({ username,displayName: displayname, email, password: pass1 }),
+        body: JSON.stringify({
+          username,
+          displayName: displayname,
+          email,
+          password: pass1,
+        }),
       });
 
       if (response.status === 201) {
@@ -48,7 +55,7 @@ export default function RegisterPage() {
         );
       }
     } catch {
-      setError("Could not reach the server"); 
+      setError("Could not reach the server");
     }
   }
 
@@ -133,6 +140,21 @@ export default function RegisterPage() {
               ></input>
             </div>
             {error && <p className="text-sm text-red-400">{error}</p>}
+            <div className="flex flex-wrap gap-3">
+              {Object.entries(AVATARS).map(([id, src]) => (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={() => setAvatarId(Number(id))}
+                  className={`rounded-full ring-2 ${avatarId === Number(id) ? "ring-violet-500" : "ring-slate-600"}`}
+                >
+                  <img
+                    src={src}
+                    className="h-14 w-14 rounded-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
             <button
               type="submit"
               className="border font-semibold border-slate-900 rounded-xl w-full mt-2 h-10 p-6 flex justify-center items-center shadow-lg bg-violet-500"

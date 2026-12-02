@@ -10,6 +10,7 @@ export default function RoomsPage() {
   const [players, setPlayers] = useState(6);
   const [code, setCode] = useState("");
   const [isprivate, setIsprivate] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const handlecheck = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checkedValue = e.target.checked;
@@ -42,11 +43,27 @@ export default function RoomsPage() {
     console.log({ roomName, players });
   }
 
-  function handleJoin(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (code.trim() === "") return;
-    navigate(`/lobby/${code.trim()}`);
+  async function handleJoin(e: SubmitEvent<HTMLFormElement>) {
+  e.preventDefault();
+  const inviteCode = code.trim().toUpperCase();
+  if (inviteCode === "") return;
+  setJoinError(null);
+  try {
+    const res = await fetch("/api/rooms/join-by-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteCode }),
+    });
+    if (!res.ok) {
+      const error = await res.json();
+      throw new Error(error.message || "Failed to join room");
+    }
+    const room = await res.json();
+    navigate(`/lobby/${room.id}`);
+  } catch (error) {
+    setJoinError((error as Error).message);
   }
+}
 
   let max = 8;
   return (
@@ -136,6 +153,7 @@ export default function RoomsPage() {
             >
               Join room
             </button>
+            {joinError && <p className="text-sm text-red-300">{joinError}</p>}
           </form>
         </div>
       </div>

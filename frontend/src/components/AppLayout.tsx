@@ -15,7 +15,9 @@ export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const isInLobby = location.pathname.startsWith("/lobby/");
+  const isInLobby =
+  location.pathname.startsWith("/lobby/") ||
+  location.pathname.includes("/game/");
 
   async function handleLogout() {
     await logout();

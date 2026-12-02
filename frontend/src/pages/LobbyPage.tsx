@@ -7,18 +7,17 @@ import { useLocation } from "react-router-dom";
 import { socket } from "../socket";
 import type { GamePhaseEvent } from "../types/game";
 import { useAuth } from "../context/AuthContext";
-import type {Room, RoomPlayer} from "../types/game.ts";
+import type { Room, RoomPlayer } from "../types/game.ts";
 
 export default function LobbyPage() {
-  console.log("LOBBY COMPONENT RENDERED");
-  const navigate = useNavigate();
   const [room, setRoom] = useState<Room | null>(null);
-  const { roomId } = useParams();
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const location = useLocation();
   const inviteCode = location.state?.inviteCode;
+  const { roomId } = useParams();
   const { user } = useAuth();
-  const [startError, setStartError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const navigate = useNavigate();
 
   async function leaveRoom(roomId: string) {
     try {
@@ -171,29 +170,42 @@ export default function LobbyPage() {
   }
 
   return (
-    <main className="flex flex-col gap-6 p-8 text-white">
-      <div className="flex flex-col gap-6 xl:flex-row">
+    <main className="flex min-h-screen flex-col gap-6 p-8 text-white">
+      <div className="flex flex-1 flex-col gap-6 xl:flex-row">
         <div className="flex flex-1 flex-col gap-6">
           <div className="flex items-center gap-3">
             <img src={crownimg} className="h-10 w-10" />
             <h1 className="text-2xl font-bold">{host?.displayName}'s lobby</h1>
           </div>
 
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 rounded-xl border border-violet-500/50 bg-slate-900 px-4 py-2">
-              <div>
-                <p className="text-xs text-slate-300">lobby's code</p>
-                <p className="font-mono text-lg">
-                  {inviteCode ?? "Unavailable"}
+          <div className="flex items-center justify-between gap-4 ml-auto text-right">
+            {isHost &&
+              room.isPrivate &&
+              (inviteCode ? (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-4 rounded-xl border border-violet-500/50 bg-slate-900 px-4 py-2">
+                    <div>
+                      <p className="text-xs text-slate-300">lobby's code</p>
+                      <p className="font-mono text-lg">{inviteCode}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(inviteCode)}
+                      className="h-10 rounded-lg border border-slate-700 px-3 text-sm"
+                    >
+                      copy
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    This code is only shown once. If you refresh, it is lost.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400">
+                  The invite code was only shown at creation and can't be
+                  displayed again.
                 </p>
-              </div>
-              <button
-                type="button"
-                className="h-10 rounded-lg border border-slate-700 px-3 text-sm"
-              >
-                copy
-              </button>
-            </div>
+              ))}
             <div className="text-right">
               <p className="text-xl font-bold">
                 {room?.playersCount} / {room?.maxPlayers} players
@@ -204,7 +216,7 @@ export default function LobbyPage() {
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-6">
+          <div className="flex flex-1 flex-col items-center justify-center gap-10">
             <div className="flex justify-center gap-16">
               {slots.slice(0, 3).map((slot, i) => (
                 <Slot key={i} player={slot} />
