@@ -9,6 +9,7 @@ import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { GameModule } from './game/game.module.js';
 import { FriendsModule } from './friends/friends.module.js';
+import { PresenceModule } from './presence/presence.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { FriendsModule } from './friends/friends.module.js';
     RoomsModule,
     GameModule,
     FriendsModule,
+    PresenceModule,
   ],
   controllers: [AppController],
   providers: [
