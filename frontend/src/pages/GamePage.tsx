@@ -1,24 +1,17 @@
-import { useState, useEffect } from "react";
-import { useParams, useLocation } from "react-router-dom";
+import { useParams, useLocation, useNavigate } from "react-router-dom";
 import RoleScreen from "../components/game/RoleScreen";
 import ClueScreen from "../components/game/ClueScreen";
 import VoteScreen from "../components/game/VoteScreen";
 import DiscussionScreen from "../components/game/DiscussionScreen";
+import ResultScreen from "../components/game/ResultScreen";
 import ava from "../assets/vite.svg";
-import { socket } from "../socket";
 import { useAuth } from "../context/AuthContext";
+import { useCountdown } from "../hooks/useCountdown";
 import type {
-  GamePhaseEvent,
   ServerPhase,
-  RoundResolvedEvent,
-  PlayerUpdatedEvent,
-  RoomPlayer,
-  ClueEvent,
   GamePlayerView,
-  GameActionResponse,
-  PlayerGameState,
-  GetStateResponse,
 } from "../types/game";
+import { useGame } from "../hooks/useGame";
 
 export type Phase = "ROLE" | ServerPhase | "RESULT";
 const phases: Phase[] = [
@@ -33,135 +26,39 @@ const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
 export default function GamePage() {
   const { roomId, gameId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
-  
-  const [now, setNow] = useState(Date.now());
-  const [clues, setClues] = useState<ClueEvent[]>([]);
-  const [players, setPlayers] = useState<RoomPlayer[]>([]);
-  const [phaseEvent, setPhaseEvent] = useState<GamePhaseEvent | null>(
-    location.state?.phaseEvent ?? null,
-  );
-  const [phaseTotal, setPhaseTotal] = useState(1);
-  const [outStatus, setOutStatus] = useState<
-  Record<number, "ELIMINATED" | "DEPARTED">
-  >({});
-  const [offline, setOffline] = useState<Record<number, boolean>>({});
-  const [lastRound, setLastRound] = useState<RoundResolvedEvent | null>(null);
-  const [clueError, setClueError] = useState<string | null>(null);
-  const [myState, setMyState] = useState<PlayerGameState | null>(null);
-  
-  function submitClue(text: string) {
-    setClueError(null);
-    socket.emit(
-      "game.submit_clue",
-      { gameId, clue: text },
-      (res: GameActionResponse) => {
-        if (!res.ok) setClueError(res.error.message);
-      },
-    );
+const {
+  clues,
+  players,
+  phaseEvent,
+  outStatus,
+  offline,
+  lastRound,
+  clueError,
+  myState,
+  finalResult,
+  submitClue,
+  submitVote,
+} = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
+
+const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
+  async function leaveAfterGame() {
+    try {
+      await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
+    } catch {
+      navigate("/play");
+      return;
+    }
+    navigate("/play");
   }
 
-  // time of current phase
-  useEffect(() => {
-    if (!phaseEvent) return;
-    const ms = new Date(phaseEvent.phaseEndsAt).getTime() - Date.now();
-    setPhaseTotal(Math.max(1, Math.ceil(ms / 1000)));
-  }, [phaseEvent]);
-
-  // player list, fetched once
-  useEffect(() => {
-    if (!roomId) return;
-    fetch(`/api/rooms/${roomId}`)
-      .then((res) => res.json())
-      .then((data) => setPlayers(data.players));
-  }, [roomId]);
-
-  // clock tick for the countdown
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  // socket: join room + game listeners
-  useEffect(() => {
-    if (!roomId) return;
-
-    function joinRoom() {
-      socket.emit("room.join", { roomId });
-      socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
-        if (!res.ok) return;
-        const s = res.state;
-        setMyState(s);
-        if (
-          roomId &&
-          gameId &&
-          s.phaseEndsAt &&
-          (s.phase === "CLUE_SUBMISSION" ||
-            s.phase === "DISCUSSION" ||
-            s.phase === "VOTING")
-        ) {
-          setPhaseEvent({
-            roomId,
-            gameId,
-            phase: s.phase,
-            roundNumber: s.roundNumber,
-            phaseEndsAt: s.phaseEndsAt,
-          });
-        }
-      });
-    }
-    function onPhaseChanged(payload: GamePhaseEvent) {
-      setPhaseEvent(payload);
-    }
-    function onClueSubmitted(payload: ClueEvent) {
-      setClues((prev) => [...prev, payload]);
-    }
-    function onPlayerUpdated(payload: PlayerUpdatedEvent) {
-      const status = payload.participationStatus;
-      if (status) {
-        setOutStatus((prev) => ({ ...prev, [payload.userId]: status }));
-      }
-      if (payload.connectionStatus) {
-        setOffline((prev) => ({
-          ...prev,
-          [payload.userId]: payload.connectionStatus === "DISCONNECTED",
-        }));
-      }
-    }
-    function onRoundResolved(payload: RoundResolvedEvent) {
-      setLastRound(payload);
-    }
-
-    socket.on("connect", joinRoom);
-    socket.on("room.game_started", onPhaseChanged);
-    socket.on("room.game_clue_submitted", onClueSubmitted);
-    socket.on("room.game_player_updated", onPlayerUpdated);
-    socket.on("room.game_round_resolved", onRoundResolved);
-
-    if (socket.connected) joinRoom();
-    else socket.connect();
-
-    return () => {
-      socket.off("connect", joinRoom);
-      socket.off("room.game_started", onPhaseChanged);
-      socket.off("room.game_clue_submitted", onClueSubmitted);
-      socket.off("room.game_player_updated", onPlayerUpdated);
-      socket.off("room.game_round_resolved", onRoundResolved);
-    };
-  }, [roomId, gameId]);
-
-  function submitVote(targetUserId: number) {
-    socket.emit("game.submit_vote", { gameId, targetUserId });
-  }
-  const phase: Phase = phaseEvent ? phaseEvent.phase : "ROLE";
+  const phase: Phase = finalResult
+    ? "RESULT"
+    : phaseEvent
+      ? phaseEvent.phase
+      : "ROLE";
   const currentStep = phases.indexOf(phase);
-
-  const secondsLeft = phaseEvent
-    ? Math.max(
-        0,
-        Math.ceil((new Date(phaseEvent.phaseEndsAt).getTime() - now) / 1000),
-      )
-    : 0;
 
   const roundClues = clues.filter(
     (c) => c.roundNumber === phaseEvent?.roundNumber,
@@ -263,7 +160,23 @@ export default function GamePage() {
           onSubmitVote={submitVote}
         />
       )}
-      {/* {phase === "RESULT" && <p>Result screen</p>} */}
+      {phase === "RESULT" && finalResult && (
+        <ResultScreen
+          result={finalResult}
+          players={gamePlayers}
+          myRole={myState?.role ?? null}
+          onLeave={leaveAfterGame}
+        />
+      )}
+      {phase !== "RESULT" && (
+        <button
+          type="button"
+          onClick={leaveAfterGame}
+          className="rounded-lg border border-red-500/50 px-3 text-sm text-red-400"
+        >
+          Leave game
+        </button>
+      )}
     </main>
   );
 }

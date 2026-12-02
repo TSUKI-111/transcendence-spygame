@@ -67,8 +67,27 @@ export type GameActionResponse =
   secretWord?: string;
   hasSubmittedClue: boolean;
   hasSubmittedVote: boolean;
+  finalResult: ClientGameResult | null;
 };
 
 export type GetStateResponse =
   | { ok: true; state: PlayerGameState }
   | { ok: false; error: { code: string; message: string } };
+
+  export type ClientGameResult =
+  | {
+      gameId: string;
+      status: "FINISHED";
+      winner: "DETECTIVES" | "SPY";
+      reason: null;
+      endedAt: string;
+      revelation: { spyUserId: number; secretWord: string };
+    }
+  | {
+      gameId: string;
+      status: "TERMINATED";
+      winner: null;
+      reason: "SPY_DEPARTED" | "INSUFFICIENT_PLAYERS";
+      endedAt: string;
+      revelation: null;
+    };

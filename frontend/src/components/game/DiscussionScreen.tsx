@@ -49,7 +49,17 @@ export default function DiscussionScreen({ players, clues, secondsLeft, totalSec
         </div>
       </div>
 
-      {/* room chat div: unchanged */}
+      <div className="flex w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
+        <h1 className="font-bold">Room chat</h1>
+        <p className="flex-1 text-sm text-slate-300">chat will go here</p>
+        <form className="flex gap-2">
+          <input
+            placeholder="chat here"
+            className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
+          />
+          <button className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">send</button>
+        </form>
+      </div>
     </div>
   );
 }

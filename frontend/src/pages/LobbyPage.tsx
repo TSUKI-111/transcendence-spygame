@@ -76,7 +76,7 @@ export default function LobbyPage() {
       });
     }
 
-    socket.on("room.game_phase_changed", onGamePhaseChanged);
+    socket.on("room.game_started", onGamePhaseChanged);
     socket.on("connect", joinRoom);
     socket.on("room.player_joined", onPlayerJoined);
     socket.on("room.player_left", onPlayerLeft);
@@ -90,7 +90,7 @@ export default function LobbyPage() {
       socket.off("room.player_joined", onPlayerJoined);
       socket.off("room.player_left", onPlayerLeft);
       socket.off("room.host_changed", onHostChanged);
-      socket.off("room.game_phase_changed", onGamePhaseChanged);
+      socket.off("room.game_started", onGamePhaseChanged);
     };
   }, [roomId]);
 
