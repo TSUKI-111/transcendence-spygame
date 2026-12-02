@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { GameGateway } from './game.gateway.js';
 import type { GameService } from './game.service.js';
-import type { Socket } from 'socket.io';
-
+import type { GameEventsService } from './game-events.service.js';
+import type { Socket, Server } from 'socket.io';
 describe('GameGateway', () => {
     let gateway: GameGateway;
     let getPlayerState: ReturnType<typeof vi.fn>;
     let submitClue: ReturnType<typeof vi.fn>;
     let submitVote: ReturnType<typeof vi.fn>;
+    let gameEvents: {subscribe: ReturnType<typeof vi.fn>};
 
 
     beforeEach(() => {
@@ -17,8 +18,9 @@ describe('GameGateway', () => {
         submitVote = vi.fn();
 
         const gameService = {getPlayerState, submitClue, submitVote} as unknown as GameService;
+        gameEvents = {subscribe: vi.fn().mockReturnValue(vi.fn())};
 
-        gateway = new GameGateway(gameService);
+        gateway = new GameGateway(gameService as unknown as GameService, gameEvents as unknown as GameEventsService);
     });
 
     it('should return private game state to the authenticated player', async () => {
@@ -232,5 +234,20 @@ describe('GameGateway', () => {
                 message: 'Invalid vote request.',
             },
         });
+    });
+    
+    it('should subscribe to game events on initialization', () => {
+        gateway.afterInit({} as Server);
+
+        expect(gameEvents.subscribe).toHaveBeenCalledOnce();
+    });
+
+    it('should unsubscribe from game events on module destroy', () => {
+        const unsubscribe = vi.fn();
+        gameEvents.subscribe.mockReturnValue(unsubscribe);
+
+        gateway.afterInit({} as Server);
+        gateway.onModuleDestroy();
+        expect(unsubscribe).toHaveBeenCalledOnce();
     });
 });
