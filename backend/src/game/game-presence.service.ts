@@ -1,0 +1,54 @@
+import { Injectable } from '@nestjs/common';
+
+@Injectable()
+export class GamePresenceService{
+    private readonly gameSockets = new Map<string, Map<number, Set<string>>>();
+    private readonly socketBindings = new Map<string, { gameId: string, userId: number }>();
+
+    bindSocket(gameId: string, userId: number, socketId: string): boolean {
+        if(this.socketBindings.has(socketId)){
+            return false;
+        }
+        let players = this.gameSockets.get(gameId);
+        if(!players){
+            players = new Map();
+            this.gameSockets.set(gameId, players);
+        }
+        let sockets = players.get(userId);
+        if(!sockets){
+            sockets = new Set();
+            players.set(userId, sockets);
+        }
+        const WasOffline = sockets.size === 0;
+        sockets.add(socketId);
+        this.socketBindings.set(socketId, { gameId, userId });
+        return WasOffline;
+    }
+
+    unbindSocket(socketId: string): {
+        gameId: string;
+        userId: number;
+        lastSocket: boolean;
+    } | null {
+        const binding = this.socketBindings.get(socketId);
+        if(!binding){
+            return null;
+        }
+        this.socketBindings.delete(socketId);
+        const players = this.gameSockets.get(binding.gameId);
+        const sockets = players?.get(binding.userId);
+        sockets?.delete(socketId);
+        const lastSocket = !sockets || sockets?.size === 0;
+        if(lastSocket){
+            players?.delete(binding.userId);
+            if(players?.size === 0){
+                this.gameSockets.delete(binding.gameId);
+            }
+        }
+        return {
+            gameId: binding.gameId,
+            userId: binding.userId,
+            lastSocket
+        };
+    }
+}

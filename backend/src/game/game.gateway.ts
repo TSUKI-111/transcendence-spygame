@@ -44,7 +44,6 @@ export class GameGateway implements OnGatewayInit, OnModuleDestroy {
     server: Server,
     event: GameEvent,
   ): Promise<void> {
-      console.log('DEBUG 1: Handler started');
     const sockets = await server.in(event.roomId).fetchSockets();
     const authorization = new Map<number, boolean>();
 
