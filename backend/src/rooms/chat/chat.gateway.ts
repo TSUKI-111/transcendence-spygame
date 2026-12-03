@@ -69,8 +69,17 @@ export class ChatGateway implements OnGatewayInit {
     @MessageBody() dto: SendMessageDto,
     @ConnectedSocket() client: Socket,
   ): Promise<void> {
+    this.logger.log('[CHAT DEBUG] chat.send_message received');
+
     try {
+      this.logger.log('[CHAT DEBUG] Checking authenticated user');
+
       const userId = this.getAuthenticatedUserId(client);
+
+      this.logger.log(`[CHAT DEBUG] Authenticated user ID: ${userId}`);
+      this.logger.log(`[CHAT DEBUG] Room ID: ${dto.roomId}`);
+
+      this.logger.log('[CHAT DEBUG] Calling ChatService.sendMessage');
 
       const message = await this.chatService.sendMessage(
         dto.roomId,
@@ -78,8 +87,17 @@ export class ChatGateway implements OnGatewayInit {
         dto.content,
       );
 
+      this.logger.log(`[CHAT DEBUG] Message created: ${message.id}`);
+
       this.broadcastMessage(message);
+
+      this.logger.log('[CHAT DEBUG] Message broadcast completed');
     } catch (exception: unknown) {
+      this.logger.error(
+        '[CHAT DEBUG] Error in handleSendMessage',
+        exception instanceof Error ? exception.stack : String(exception),
+      );
+
       const error = this.mapExceptionToChatError(exception);
       client.emit('chat.error', error);
     }
