@@ -33,6 +33,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://transcendence:transcendence@localhost:5432/transcendence_test
       APP_ORIGIN: https://localhost:8443
+      TEST_DATABASE_URL: postgresql://transcendence:transcendence@localhost:5432/transcendence_test
 
     steps:
       - name: Checkout repository
