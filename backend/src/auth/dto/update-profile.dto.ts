@@ -6,6 +6,8 @@ export class UpdateProfileDto {
     typeof value === 'string' ? value.trim() : value,
   )
   @IsString()
-  @Length(1, 50)
+  @Length(3, 20, {
+    message: 'displayName doit contenir entre 3 et 20 caractères',
+  })
   displayName!: string;
 }
