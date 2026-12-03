@@ -472,4 +472,163 @@ describe('Authentication — parcours complet', () => {
       });
     }
   }, 30_000);
+    it('valide displayName à l’inscription et à la modification', async () => {
+    if (!app || !databaseVerified) {
+      throw new Error('Application ou base de test non initialisée');
+    }
+
+    const server = app.getHttpServer();
+    const testSuffix = randomBytes(8).toString('hex');
+
+    // Deux noms aux limites autorisées : 3 et 20 caractères.
+    const validNames = ['Abc', `Name${testSuffix}`];
+
+    const accounts = validNames.map((displayName, index) => ({
+      username: `name_${testSuffix}_${index}`,
+      displayName,
+      email: `name_${testSuffix}_${index}@example.com`,
+      password: 'Une phrase secrete pour tester',
+      avatarId: 1,
+    }));
+
+    const invalidBodies: Record<string, unknown>[] = [
+      { displayName: 'Ab' },
+      { displayName: 'A'.repeat(21) },
+      { displayName: '   ' },
+      { displayName: '  Ab  ' },
+      { displayName: '' },
+      { displayName: null },
+      { displayName: 123 },
+      { displayName: true },
+      { displayName: [] },
+      { displayName: {} },
+      {}, // Champ absent.
+    ];
+
+    try {
+      // Inscription : le trim doit précéder la validation de longueur.
+      for (const candidate of accounts) {
+        const registration = await request(server)
+          .post('/auth/register')
+          .set('Origin', ORIGIN)
+          .send({
+            ...candidate,
+            displayName: `  ${candidate.displayName}  `,
+          })
+          .expect(201);
+
+        expect(registration.body.displayName).toBe(candidate.displayName);
+
+        const stored = await prisma.user.findUniqueOrThrow({
+          where: { email: candidate.email },
+        });
+
+        expect(stored.displayName).toBe(candidate.displayName);
+      }
+
+      const firstAccount = accounts[0]!;
+
+      const login = await request(server)
+        .post('/auth/login')
+        .set('Origin', ORIGIN)
+        .send({
+          email: firstAccount.email,
+          password: firstAccount.password,
+        })
+        .expect(200);
+
+      const rawCookies = login.headers['set-cookie'];
+      const cookies = Array.isArray(rawCookies)
+        ? rawCookies
+        : rawCookies
+          ? [rawCookies]
+          : [];
+
+      const sessionHeader = cookies.find((cookie) =>
+        cookie.startsWith('__Host-spygame_session='),
+      );
+
+      if (!sessionHeader) {
+        throw new Error('Cookie de session absent');
+      }
+
+      const sessionCookie = sessionHeader.split(';')[0]!;
+
+      // Modification : limites de 3 et 20 caractères après trim.
+      for (const displayName of ['Def', `Edit${testSuffix}`]) {
+        const updated = await request(server)
+          .put('/auth/me')
+          .set('Origin', ORIGIN)
+          .set('Cookie', sessionCookie)
+          .send({ displayName: `  ${displayName}  ` })
+          .expect(200);
+
+        expect(updated.body.displayName).toBe(displayName);
+
+        const stored = await prisma.user.findUniqueOrThrow({
+          where: { email: firstAccount.email },
+        });
+
+        expect(stored.displayName).toBe(displayName);
+      }
+
+      const before = await request(server)
+        .get('/auth/me')
+        .set('Cookie', sessionCookie)
+        .expect(200);
+
+      const invalidAccount = {
+        username: `badname_${testSuffix}`,
+        email: `badname_${testSuffix}@example.com`,
+        password: firstAccount.password,
+      };
+
+      for (const body of invalidBodies) {
+        // Inscription invalide : aucun compte ne doit être créé.
+        await request(server)
+          .post('/auth/register')
+          .set('Origin', ORIGIN)
+          .send({ ...invalidAccount, ...body })
+          .expect(400);
+
+        expect(
+          await prisma.user.findUnique({
+            where: { email: invalidAccount.email },
+          }),
+        ).toBeNull();
+
+        // Modification invalide : le profil doit rester inchangé.
+        await request(server)
+          .put('/auth/me')
+          .set('Origin', ORIGIN)
+          .set('Cookie', sessionCookie)
+          .send(body)
+          .expect(400);
+
+        const after = await request(server)
+          .get('/auth/me')
+          .set('Cookie', sessionCookie)
+          .expect(200);
+
+        expect(after.body).toEqual(before.body);
+      }
+    } finally {
+      // Nettoyage limité aux comptes propres à ce test,
+      // y compris un compte créé à tort en cas de régression.
+      await prisma.user.deleteMany({
+        where: {
+          OR: [
+            ...accounts.map(({ email, username }) => ({
+              email,
+              username,
+            })),
+            {
+              email: `badname_${testSuffix}@example.com`,
+              username: `badname_${testSuffix}`,
+            },
+          ],
+        },
+      });
+    }
+  }, 30_000);
 });

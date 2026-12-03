@@ -48,7 +48,9 @@ export class AuthService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException('Pseudo ou email déjà utilisé');
+        throw new ConflictException(
+          'Pseudo, email ou nom affiché déjà utilisé',
+        );
       }
 
       throw error;
@@ -112,7 +114,7 @@ export class AuthService {
 
   }
 
-    async updateProfile(
+  async updateProfile(
     userId: number,
     dto: UpdateProfileDto,
   ): Promise<PublicUser> {
@@ -132,11 +134,14 @@ export class AuthService {
 
       return toPublicUser(user);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
-        throw new UnauthorizedException('Connexion requise');
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException('Nom affiché déjà utilisé');
+        }
+
+        if (error.code === 'P2025') {
+          throw new UnauthorizedException('Connexion requise');
+        }
       }
 
       throw error;
