@@ -85,6 +85,7 @@ describe('RoomsService', () => {
             select: {
               id: true,
               displayName: true,
+              avatarId: true,
             },
           },
           players: {
@@ -106,6 +107,7 @@ describe('RoomsService', () => {
           host: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
           maxPlayers: 8,
           status: 'WAITING',

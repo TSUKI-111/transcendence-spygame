@@ -9,7 +9,7 @@ export type Room = {
   name: string;
   host: RoomPlayer;
   players: RoomPlayer[];
-  max_players: number;
+  maxPlayers: number;
   status: RoomStatus;
   is_private: boolean;
 };

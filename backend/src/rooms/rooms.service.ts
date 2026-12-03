@@ -133,6 +133,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           select: {
             id: true,
             displayName: true,
+            avatarId: true,
           },
         },
         players: {
@@ -163,6 +164,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           select: {
             id: true,
             displayName: true,
+            avatarId: true,
           },
         },
         players: {
@@ -171,6 +173,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               select: {
                 id: true,
                 displayName: true,
+                avatarId: true,
               },
             },
           },
@@ -292,6 +295,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
                     id: true,
                     username: true,
                     displayName: true,
+                    avatarId: true,
                   },
                 },
               },
@@ -358,7 +362,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       const updateRoom = await this.prisma.$transaction(async (tx) => {
         const lockedRooms = await tx.$queryRaw<
           { id: string }[]
-        >`SELECT id FROM rooms WHERE inviteCode = ${hash} FOR UPDATE`;
+        >`SELECT id FROM rooms WHERE "inviteCode" = ${hash} FOR UPDATE`;
 
         if (lockedRooms.length === 0) {
           throw new NotFoundException('Room not found');
@@ -435,6 +439,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
                     id: true,
                     username: true,
                     displayName: true,
+                    avatarId: true,
                   },
                 },
               },
@@ -556,6 +561,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               select: {
                 id: true,
                 displayName: true,
+                avatarId: true,
               },
             },
             players: {
@@ -564,6 +570,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
                   select: {
                     id: true,
                     displayName: true,
+                    avatarId: true,
                   },
                 },
               },
