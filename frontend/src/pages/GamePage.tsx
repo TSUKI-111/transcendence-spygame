@@ -7,6 +7,7 @@ import ResultScreen from "../components/game/ResultScreen";
 import ava from "../assets/vite.svg";
 import { useAuth } from "../context/AuthContext";
 import { useCountdown } from "../hooks/useCountdown";
+import { avatarSrc } from "../avatars";
 import type {
   ServerPhase,
   GamePlayerView,
@@ -121,7 +122,7 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <img src={ava} className="h-8 w-8 rounded-full object-cover" />
+          <img src={avatarSrc(user?.avatarId)} className="h-8 w-8 rounded-full object-cover" />
           <span>{user?.displayName}</span>
         </div>
       </div>

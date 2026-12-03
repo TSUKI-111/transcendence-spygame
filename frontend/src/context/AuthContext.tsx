@@ -6,6 +6,7 @@ type PublicUser = {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  avatarId: number | null;
 };
 
 type AuthValue = {

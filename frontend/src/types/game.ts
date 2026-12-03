@@ -19,6 +19,7 @@ export type ClueEvent = {
 export type RoomPlayer = {
   id: number;
   displayName: string;
+  avatarId: number | null;
 };
 
 export type GamePlayerView = RoomPlayer & {
@@ -109,4 +110,3 @@ export type ChatHistory = {
   messages: Message[];
 }
 
-export type Chat

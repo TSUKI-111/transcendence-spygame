@@ -9,6 +9,7 @@ import type { GamePhaseEvent } from "../types/game";
 import { useAuth } from "../context/AuthContext";
 import type { Room, RoomPlayer } from "../types/game.ts";
 import { ChatBox } from "../components/ChatBox.tsx";
+import { avatarSrc } from "../avatars";
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -127,12 +128,11 @@ export default function LobbyPage() {
     }
     return (
       <div className="flex w-24 flex-col items-center gap-1">
-        {/* <img
-        src={player.avatarUrl}
-        className={`h-20 w-20 rounded-full bg-slate-400 object-cover ring-2 ${player.isHost ? "ring-lime-300" : "ring-violet-500"}`}
-      /> */}
-        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400">
-          +
+        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-slate-600 text-slate-400">
+          <img
+            src={avatarSrc(player.avatarId)}
+            className="h-20 w-20 rounded-full object-cover"
+          />
         </div>
         <p className="text-sm font-semibold">{player.displayName}</p>
         <p className="text-xs text-lime-300">
