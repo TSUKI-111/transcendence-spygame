@@ -34,6 +34,7 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
     };
   }, [roomId]);
 
+
   function HandleSent(e) {
     e.preventDefault();
     if (!cont) return;
