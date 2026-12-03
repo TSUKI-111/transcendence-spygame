@@ -8,16 +8,17 @@ import { socket } from "../socket";
 import type { GamePhaseEvent } from "../types/game";
 import { useAuth } from "../context/AuthContext";
 import type { Room, RoomPlayer } from "../types/game.ts";
+import { ChatBox } from "../components/ChatBox.tsx";
 
 export default function LobbyPage() {
-  const [room, setRoom] = useState<Room | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const navigate = useNavigate();
   const location = useLocation();
   const inviteCode = location.state?.inviteCode;
   const { roomId } = useParams();
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const [room, setRoom] = useState<Room | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   async function leaveRoom(roomId: string) {
     try {
@@ -230,20 +231,7 @@ export default function LobbyPage() {
           </div>
         </div>
 
-        <div className="flex w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
-          <h1 className="font-bold">Room chat</h1>
-          <p className="flex-1 text-sm text-slate-300">chat will go here</p>
-          <form className="flex gap-2">
-            <input
-              placeholder="chat here"
-              className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
-            ></input>
-            <button className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">
-              {" "}
-              send
-            </button>
-          </form>
-        </div>
+        <ChatBox roomId={roomId} />
       </div>
 
       <div className="flex gap-4">

@@ -91,3 +91,22 @@ export type GetStateResponse =
       endedAt: string;
       revelation: null;
     };
+
+export type Message = {
+  id: string;
+  roomId: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  content: string;
+  channel: "LOBBY" | "DISCUSSION";
+  createdAt :string;
+
+}
+
+export type ChatHistory = {
+  roomId: string;
+  messages: Message[];
+}
+
+export type Chat
