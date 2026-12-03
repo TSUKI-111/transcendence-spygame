@@ -9,6 +9,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class RegisterDto {
   @IsString()
@@ -18,10 +19,12 @@ export class RegisterDto {
   })
   username!: string;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
-  @Length(1, 50)
-  @Matches(/\S/, {
-    message: 'displayName ne doit pas contenir uniquement des espaces',
+  @Length(3, 20, {
+    message: 'displayName doit contenir entre 3 et 20 caractères',
   })
   displayName!: string;
 

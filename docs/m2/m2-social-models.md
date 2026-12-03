@@ -1,5 +1,16 @@
 # M2 — Friendships and Room Messages: MCD / MLD
 
+> Historical design proposal.
+>
+> The request/acceptance workflow described below was not implemented
+> in the delivered Friends API. The current API creates an immediate
+> mutual friendship with status ACCEPTED and a populated acceptedAt.
+> Either participant may remove it.
+>
+> PENDING remains part of the database model but does not represent an
+> available friend-request feature. The historical proposal is retained
+> for traceability; it is not the current API contract.
+
 Status: Proposal for review with M5.
 Scope: Data design only. M5 owns Prisma models and migrations.
 
