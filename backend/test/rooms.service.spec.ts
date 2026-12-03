@@ -60,6 +60,7 @@ describe('RoomsService', () => {
           host: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
