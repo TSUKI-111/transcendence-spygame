@@ -1,11 +1,5 @@
-import {
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import type {
-  CanActivate,
-  ExecutionContext,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { SessionService } from '../session.service.js';
 import type { RequestWithUser } from '../types/request-with-user.type.js';
 
