@@ -37,6 +37,17 @@ export class SessionService {
   }
 
   async validate(token: string): Promise<AuthenticatedUser | null> {
+    const session = await this.validateWithExpiry(token);
+
+    return session ? session.user : null;
+  }
+
+  async validateWithExpiry(
+    token: string,
+  ): Promise<{
+    user: AuthenticatedUser;
+    expiresAt: Date;
+  } | null> {
     if (!TOKEN_PATTERN.test(token)) {
       return null;
     }
@@ -55,9 +66,11 @@ export class SessionService {
       return null;
     }
 
-    return { id: session.userId };
+    return {
+      user: { id: session.userId },
+      expiresAt: session.expiresAt,
+    };
   }
-
   async revoke(token: string): Promise<void> {
     if (!TOKEN_PATTERN.test(token)) {
       return;
