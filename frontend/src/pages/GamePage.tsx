@@ -49,7 +49,7 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
 const [roleSeen, setRoleSeen] = useState(false);
 
 useEffect(() => {
-  const id = setTimeout(() => setRoleSeen(true), 4000);
+  const id = setTimeout(() => setRoleSeen(true), 10000);
   return () => clearTimeout(id);
 }, []);
 
@@ -138,7 +138,13 @@ useEffect(() => {
         <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
       )}
 
-      {phase === "ROLE" && <RoleScreen />}
+      {phase === "ROLE" && (<RoleScreen
+        players={gamePlayers}
+        meId={user?.id ?? null}
+        role={myState?.role ?? null}
+        secretWord={myState?.secretWord ?? null}
+
+      />)}
       {phase === "CLUE_SUBMISSION" && (
         <ClueScreen
           players={gamePlayers}
