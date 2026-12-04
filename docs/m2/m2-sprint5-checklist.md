@@ -132,11 +132,13 @@ This is a scoped observation, not a complete audit of every log path.
 | Browser closure eventually shows offline in the interface | PENDING | Record a specific browser scenario |
 | Removed friends disappear from presence results | PENDING | Record explicit evidence |
 | Rate limiting and security headers are compatible with login | PENDING | Coordinate with M5 |
+| Avatar upload, validation, storage and display | PENDING | Required by Sprint 4; implementation and integration tests remain pending |
 
 ## Open dependencies and limitations
 
-- Team: confirm whether preset avatars satisfy the required avatar scope.
-- M3: fix and retest password-confirmation submission behavior.
+- Team confirmed that avatar upload is required by Sprint 4.
+  Preset avatars alone do not satisfy this requirement.
+  Upload implementation and integration verification remain pending.- M3: fix and retest password-confirmation submission behavior.
 - M3: verify frontend error messages, including displayName conflicts.
 - M2/M3/M5: finalize and verify the displayName character policy.
 - M3/M4: verify names and avatars in rooms and chat.
