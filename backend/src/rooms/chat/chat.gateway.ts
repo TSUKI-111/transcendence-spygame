@@ -16,7 +16,7 @@ import type { OnGatewayInit } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 
 import { ChatService } from './chat.service.js';
-import type { SendMessageDto } from './dto/send-message.dto.js';
+import { SendMessageDto } from './dto/send-message.dto.js';
 import type {
   ChatMessagePayload,
   ChatErrorPayload,
@@ -25,7 +25,7 @@ import type {
 import { UseFilters, UsePipes, ValidationPipe } from '@nestjs/common';
 import { ChatWsExceptionFilter } from './filters/chat-ws-exception.filter.js';
 import { WsException } from '@nestjs/websockets';
-import type { GetHistoryDto } from './dto/get-history.dto.js';
+import { GetHistoryDto } from './dto/get-history.dto.js';
 
 @WebSocketGateway({
   cors: {
