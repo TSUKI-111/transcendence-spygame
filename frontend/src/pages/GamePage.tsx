@@ -13,6 +13,7 @@ import type {
   GamePlayerView,
 } from "../types/game";
 import { useGame } from "../hooks/useGame";
+import { useEffect, useState } from "react";
 
 export type Phase = "ROLE" | ServerPhase | "RESULT";
 const phases: Phase[] = [
@@ -44,6 +45,14 @@ const {
 } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
 
 const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
+
+const [roleSeen, setRoleSeen] = useState(false);
+
+useEffect(() => {
+  const id = setTimeout(() => setRoleSeen(true), 4000);
+  return () => clearTimeout(id);
+}, []);
+
   async function leaveAfterGame() {
     try {
       await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
@@ -55,10 +64,10 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
   }
 
   const phase: Phase = finalResult
-    ? "RESULT"
-    : phaseEvent
-      ? phaseEvent.phase
-      : "ROLE";
+  ? "RESULT"
+  : !roleSeen || !phaseEvent
+    ? "ROLE"
+    : phaseEvent.phase;
   const currentStep = phases.indexOf(phase);
 
   const roundClues = clues.filter(
