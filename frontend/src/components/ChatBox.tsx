@@ -62,7 +62,7 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
           placeholder="chat here"
           className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
         ></input>
-        <button className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">
+        <button type="submit" className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">
           {" "}
           send
         </button>

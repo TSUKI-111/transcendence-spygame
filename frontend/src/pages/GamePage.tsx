@@ -83,9 +83,7 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
     <main className="p-6">
       <div className="flex justify-between" id="game header">
         <div className="flex items-center gap-6">
-          <h1>
-            lobby <span className="font-mono"> F8X334H </span>
-          </h1>
+          <h1> {user?.displayName}'s lobby </h1>
           {myState && (
             <span
               className={

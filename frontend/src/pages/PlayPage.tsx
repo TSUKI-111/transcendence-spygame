@@ -115,12 +115,13 @@ export default function RoomsPage() {
                 ))}
               </select>
             </div>
-            <div className="flex flex-row">
+            <div className="flex flex-1 flex-row">
               <p className="text-sm text-slate-300">Between 3 and 8 players </p>
-              <label>
+              <label className="flex justify-end ml-4 text-sm text-slate-300">
                 private ?
                 <input
                   type="checkbox"
+                  className="mt-1 ml-2"
                   checked={isprivate}
                   onChange={handlecheck}
                 ></input>
