@@ -9,7 +9,14 @@ import request from 'supertest';
 import { io } from 'socket.io-client';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import type { Server } from 'socket.io';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
@@ -35,7 +42,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
 
   const account = {
     username: `ws_${suffix}`,
-    displayName: 'WebSocket Test',
+    displayName: `WS_${suffix}`,
     email: `ws_${suffix}@example.com`,
     password: 'Une phrase secrete pour tester',
   };
@@ -43,7 +50,10 @@ describe('Authentification Socket.IO — sessions réelles', () => {
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
 
-    if (!databaseUrl || new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`) {
+    if (
+      !databaseUrl ||
+      new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`
+    ) {
       throw new Error(
         'Tests refusés : DATABASE_URL doit cibler transcendence_test',
       );
@@ -70,6 +80,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+
     app.use(cookieParser());
     app.useGlobalPipes(
       new ValidationPipe({
@@ -79,8 +90,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
       }),
     );
 
-    // Observe afterInit sans remplacer son implémentation :
-    // le vrai middleware d'authentification reste exécuté.
+    // Observe afterInit sans remplacer le vrai middleware.
     const gateway = app.get(RoomGateway);
     const initSpy = vi.spyOn(gateway, 'afterInit');
 
@@ -118,6 +128,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
       .expect(201);
 
     userId = registration.body.id;
+
     expect(userId).toEqual(expect.any(Number));
   }, 30_000);
 
@@ -154,18 +165,23 @@ describe('Authentification Socket.IO — sessions réelles', () => {
       })
       .expect(200);
 
-    const raw = response.headers['set-cookie'];
-    const cookies = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const rawCookies = response.headers['set-cookie'];
 
-    const header = cookies.find((cookie) =>
+    const cookies = Array.isArray(rawCookies)
+      ? rawCookies
+      : rawCookies
+        ? [rawCookies]
+        : [];
+
+    const sessionHeader = cookies.find((cookie) =>
       cookie.startsWith(`${COOKIE_NAME}=`),
     );
 
-    if (!header) {
+    if (!sessionHeader) {
       throw new Error('Cookie de session absent');
     }
 
-    return header.split(';')[0]!;
+    return sessionHeader.split(';')[0]!;
   }
 
   function connect(
@@ -218,8 +234,8 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     cookie?: string,
     origin: string | null = ORIGIN,
   ): Promise<void> {
-    // Un timeout ou une panne réseau ne doit pas compter
-    // comme un refus d'authentification réussi.
+    // Un timeout ou une panne réseau ne compte pas comme
+    // un refus d'authentification réussi.
     await expect(connect(cookie, origin)).rejects.toThrow(
       'Connexion non autorisée',
     );
@@ -234,7 +250,9 @@ describe('Authentification Socket.IO — sessions réelles', () => {
   });
 
   it('S47 — refuse un token inconnu', async () => {
-    await expectRefused(`${COOKIE_NAME}=${randomBytes(32).toString('hex')}`);
+    const token = randomBytes(32).toString('hex');
+
+    await expectRefused(`${COOKIE_NAME}=${token}`);
   });
 
   it('refuse une origine externe avec une session valide', async () => {
@@ -302,4 +320,60 @@ describe('Authentification Socket.IO — sessions réelles', () => {
 
     await expectRefused(cookie);
   });
+
+  it('déconnecte une socket à expiration de sa session', async () => {
+    const cookie = await login();
+    const token = cookie.slice(`${COOKIE_NAME}=`.length);
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+
+    // Définir l'expiration avant la connexion pour que
+    // le middleware lise cette échéance en base.
+    const expiresAt = new Date(Date.now() + 4_000);
+
+    await prisma.session.update({
+      where: { tokenHash },
+      data: { expiresAt },
+    });
+
+    const client = await connect(cookie);
+
+    try {
+      expect(client.connected).toBe(true);
+
+      const serverSocket = socketServer.sockets.sockets.get(client.id!);
+
+      expect(serverSocket).toBeDefined();
+      expect(serverSocket?.data.user).toEqual({ id: userId });
+
+      const reason = await new Promise<string>((resolve, reject) => {
+        const onDisconnect = (value: string): void => {
+          clearTimeout(timer);
+          resolve(value);
+        };
+
+        const timer = setTimeout(() => {
+          client.off('disconnect', onDisconnect);
+          reject(
+            new Error('La socket reste connectée après expiration'),
+          );
+        }, 8_000);
+
+        client.once('disconnect', onDisconnect);
+      });
+
+      expect(reason).toBe('io server disconnect');
+      expect(Date.now()).toBeGreaterThanOrEqual(expiresAt.getTime());
+      expect(client.connected).toBe(false);
+      expect(serverSocket?.data.user).toBeUndefined();
+
+      await request(baseUrl)
+        .get('/auth/me')
+        .set('Cookie', cookie)
+        .expect(401);
+
+      await expectRefused(cookie);
+    } finally {
+      client.disconnect();
+    }
+  }, 15_000);
 });

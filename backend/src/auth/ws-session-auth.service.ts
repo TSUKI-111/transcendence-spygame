@@ -32,7 +32,7 @@ export class WsSessionAuthService {
     this.trustedOrigin = origin;
   }
 
-  async authenticate(socket: Socket): Promise<void> {
+    async authenticate(socket: Socket): Promise<void> {
     delete socket.data.user;
 
     if (socket.handshake.headers.origin !== this.trustedOrigin) {
@@ -51,19 +51,29 @@ export class WsSessionAuthService {
       .update(token)
       .digest('hex');
 
-    const registration = this.connections.register(tokenHash, () => {
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const disconnect = (): void => {
       delete socket.data.user;
 
-      // Fermer le socket connecté.
       socket.disconnect(true);
 
-      // Fermer aussi le transport si le handshake est encore en cours.
       if (socket.conn.readyState !== 'closed') {
         socket.conn.close();
       }
-    });
+    };
+
+    const registration = this.connections.register(
+      tokenHash,
+      disconnect,
+    );
 
     const cleanup = (): void => {
+      if (expiryTimer !== undefined) {
+        clearTimeout(expiryTimer);
+        expiryTimer = undefined;
+      }
+
       registration.release();
       socket.off('disconnect', cleanup);
       socket.conn.off('close', cleanup);
@@ -73,19 +83,46 @@ export class WsSessionAuthService {
     socket.conn.once('close', cleanup);
 
     try {
-      const user = await this.sessions.validate(token);
+      const session = await this.sessions.validateWithExpiry(token);
 
       if (
-        !user ||
+        !session ||
         registration.isRevoked() ||
         socket.conn.readyState !== 'open'
       ) {
         throw new Error('Session invalide ou expirée');
       }
 
-      socket.data.user = user;
+      const expiresAt = session.expiresAt.getTime();
+
+      if (expiresAt <= Date.now()) {
+        throw new Error('Session invalide ou expirée');
+      }
+
+      socket.data.user = session.user;
+
+      const checkExpiry = (): void => {
+        const remaining = expiresAt - Date.now();
+
+        if (remaining <= 0) {
+          cleanup();
+          disconnect();
+          return;
+        }
+
+        // Limite compatible avec les délais des timers Node.js.
+        expiryTimer = setTimeout(
+          checkExpiry,
+          Math.min(remaining, 2_147_483_647),
+        );
+
+        expiryTimer.unref();
+      };
+
+      checkExpiry();
     } catch (error) {
       cleanup();
+      delete socket.data.user;
       throw error;
     }
   }
