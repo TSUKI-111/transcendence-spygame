@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { GameGateway } from './game.gateway.js';
 import type { GameService } from './game.service.js';
+import type { GamePresenceLifecycleService } from './game-presence-lifecycle.service.js';
 import type {GameEvent} from './contracts/game-event.type.js';
 import type { GameEventsService } from './game-events.service.js';
+import type { GamePresenceService } from './game-presence.service.js';
 import type { Socket, Server } from 'socket.io';
 describe('GameGateway', () => {
     let gateway: GameGateway;
@@ -12,17 +14,23 @@ describe('GameGateway', () => {
     let submitVote: ReturnType<typeof vi.fn>;
     let gameEvents: {subscribe: ReturnType<typeof vi.fn>};
     let canReceiveGameEvents: ReturnType<typeof vi.fn>;
+    let gamePresence: GamePresenceService;
+    let reconnect: ReturnType<typeof vi.fn>;
+    let disconnect: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         getPlayerState = vi.fn();
         submitClue = vi.fn();
         submitVote = vi.fn();
         canReceiveGameEvents = vi.fn();
+        reconnect = vi.fn();
+        disconnect = vi.fn().mockResolvedValue(undefined);
 
+        const lifecycle = {reconnect, disconnect} as unknown as GamePresenceLifecycleService;
         const gameService = {getPlayerState, submitClue, submitVote, canReceiveGameEvents} as unknown as GameService;
         gameEvents = {subscribe: vi.fn().mockReturnValue(vi.fn())};
-
-        gateway = new GameGateway(gameService as unknown as GameService, gameEvents as unknown as GameEventsService);
+        gamePresence = {bindSocket: vi.fn(), unbindSocket: vi.fn().mockReturnValue(null)} as unknown as GamePresenceService;
+        gateway = new GameGateway(gameService, gameEvents as unknown as GameEventsService, gamePresence, lifecycle);
     });
 
     it('should return private game state to the authenticated player', async () => {
@@ -32,8 +40,7 @@ describe('GameGateway', () => {
             secretWord: 'OCEAN',
         };
 
-        getPlayerState.mockResolvedValue(state);
-
+        reconnect.mockResolvedValue(state); 
         const client = {
             data: { user: { id: 42 } },
         } as unknown as Socket;
@@ -46,7 +53,7 @@ describe('GameGateway', () => {
             ack,
         );
 
-        expect(getPlayerState).toHaveBeenCalledWith('game-123', 42);
+        expect(reconnect).toHaveBeenCalledWith(client, 'game-123', 42);
         expect(ack).toHaveBeenCalledWith({ok: true, state});
     });
     it('should reject unauthenticated users', async () => {
@@ -92,27 +99,37 @@ describe('GameGateway', () => {
         });
     });
     it('should reject access to a game the player is not part of', async () => {
-        const gameId = 'game-123';
-        getPlayerState.mockRejectedValue(new Error('NOT_GAME_PARTICIPANT'));
+    const gameId = 'game-123';
 
-        const Client = {
-            data: { user: { id: 42 } },
-        } as unknown as Socket;
+    reconnect.mockRejectedValue(
+        new Error('NOT_GAME_PARTICIPANT'),
+    );
 
-        const ack = vi.fn();
-        await gateway.handleGetState(
-            { gameId },
-            Client,
-            ack,
-        );
-        expect(getPlayerState).toHaveBeenCalledWith(gameId, 42);
-        expect(ack).toHaveBeenCalledWith({
-            ok: false,
-            error: {
-                code: 'NOT_GAME_PARTICIPANT',
-                message: 'You are not part of this game.',
-            },
-        });
+    const client = {
+        data: { user: { id: 42 } },
+    } as unknown as Socket;
+
+    const ack = vi.fn();
+
+    await gateway.handleGetState(
+        { gameId },
+        client,
+        ack,
+    );
+
+    expect(reconnect).toHaveBeenCalledWith(
+        client,
+        gameId,
+        42,
+    );
+
+    expect(ack).toHaveBeenCalledWith({
+        ok: false,
+        error: {
+        code: 'NOT_GAME_PARTICIPANT',
+        message: 'You are not part of this game.',
+        },
+    });
     });
 
     it('should accept a clue from an authenticated player', async () => {
@@ -341,4 +358,14 @@ describe('GameGateway', () => {
         expect(canReceiveGameEvents).not.toHaveBeenCalled();
         expect(unauthenticatedSocket.emit).not.toHaveBeenCalled();
     })
+    it('delegates socket disconnection to lifecycle coordinator', async () => {
+    const client = {
+        id: 'socket-A',
+    } as Socket;
+
+    await gateway.handleDisconnect(client);
+
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(disconnect).toHaveBeenCalledWith('socket-A');
+    });
 });

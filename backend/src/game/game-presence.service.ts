@@ -6,7 +6,11 @@ export class GamePresenceService{
     private readonly socketBindings = new Map<string, { gameId: string, userId: number }>();
 
     bindSocket(gameId: string, userId: number, socketId: string): boolean {
-        if(this.socketBindings.has(socketId)){
+        const existing = this.socketBindings.get(socketId);
+        if(existing){
+            if(existing.gameId !== gameId || existing.userId !== userId){
+                throw new Error('SOCKET_ALREADY_BOUND_TO_ANOTHER_PLAYER_OR_GAME');
+            }
             return false;
         }
         let players = this.gameSockets.get(gameId);

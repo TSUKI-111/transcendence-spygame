@@ -6,15 +6,18 @@ import {
   ConnectedSocket,
   Ack,
   OnGatewayInit,
+  OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { OnModuleDestroy } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
+import { GamePresenceLifecycleService } from './game-presence-lifecycle.service.js';
 
 import { GameService } from './game.service.js';
 import { GameEventsService } from './game-events.service.js';
 import { toGameActionFailure } from './game-action-error.js';
 import type { GameEvent } from './contracts/game-event.type.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
+import { GamePresenceService } from './game-presence.service.js';
 
 @WebSocketGateway({
   cors: {
@@ -22,12 +25,14 @@ import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js
     credentials: true,
   },
 })
-export class GameGateway implements OnGatewayInit, OnModuleDestroy {
+export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModuleDestroy {
   private unsubscribeGameEvents?: () => void;
 
   constructor(
     private readonly gameService: GameService,
     private readonly gameEventsService: GameEventsService,
+    private readonly gamePresenceService: GamePresenceService,
+    private readonly lifecycle: GamePresenceLifecycleService,
   ) {}
 
   afterInit(server: Server): void {
@@ -71,6 +76,14 @@ export class GameGateway implements OnGatewayInit, OnModuleDestroy {
     }
   }
 
+  async handleDisconnect(client: Socket): Promise<void> {
+    try {
+      await this.lifecycle.disconnect(client.id);
+    } catch (error) {
+      console.error('Game socket disconnect failed:', error);
+    }
+  }
+
   @SubscribeMessage('game.get_state')
   async handleGetState(
     @MessageBody() data: { gameId: string },
@@ -90,7 +103,7 @@ export class GameGateway implements OnGatewayInit, OnModuleDestroy {
     }
 
     try {
-      const state = await this.gameService.getPlayerState(data.gameId, user.id);
+      const state = await this.lifecycle.reconnect(client,data.gameId,user.id);
       ack?.({ ok: true, state });
     } catch (error) {
       ack?.(toGameActionFailure(error));

@@ -10,7 +10,7 @@ import {
 
 import type { Server, Socket } from 'socket.io';
 import type { Subscription } from 'rxjs';
-
+import { SocketServerRef } from './socket-server-ref.service.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
@@ -30,9 +30,11 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly roomEventsPublisher: RoomEventsPublisher,
     private readonly roomsService: RoomsService,
     private readonly wsAuth: WsSessionAuthService,
+    private readonly socketServerRef: SocketServerRef,
   ) {}
 
   afterInit(server: Server): void {
+    this.socketServerRef.set(server);
     // M2: authenticate every Socket.IO connection using its session cookie.
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
