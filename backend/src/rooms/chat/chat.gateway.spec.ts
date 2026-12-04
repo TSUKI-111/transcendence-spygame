@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ChatGateway } from './chat.gateway.js';
 import { ChatService } from './chat.service.js';
+import { ChatWsExceptionFilter } from './filters/chat-ws-exception.filter.js';
 import { ChatChannel } from '../../generated/prisma/client.js';
 
 describe('ChatGateway', () => {
@@ -177,21 +178,20 @@ describe('ChatGateway', () => {
       chatService.sendMessage.mockRejectedValueOnce(
         new ForbiddenException('Chat is not available to this player'),
       );
-    
+
       await gateway.handleSendMessage(
         { roomId, content: 'Hello' },
         client as never,
       );
-    
+
       expect(client.emit).toHaveBeenCalledWith('chat.error', {
         code: 'CHAT_NOT_AVAILABLE',
         message: 'Chat is not available during this game phase',
       });
-    
+
       // A rejected message must never be broadcast to the room.
       expect(roomEmitter.emit).not.toHaveBeenCalled();
     });
-
   });
 
   describe('handleGetHistory', () => {
@@ -217,6 +217,23 @@ describe('ChatGateway', () => {
         code: 'ROOM_ACCESS_DENIED',
         message: 'You are not a member of this room',
       });
+    });
+  });
+});
+
+describe('ChatWsExceptionFilter', () => {
+  it('emits chat.error for unexpected exceptions outside the handler body', () => {
+    const client = { emit: vi.fn() };
+    const host = {
+      switchToWs: () => ({ getClient: () => client }),
+    };
+    const filter = new ChatWsExceptionFilter();
+
+    filter.catch(new Error('Unexpected failure'), host as never);
+
+    expect(client.emit).toHaveBeenCalledWith('chat.error', {
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred',
     });
   });
 });
