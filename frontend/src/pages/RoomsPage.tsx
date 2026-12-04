@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import img from "../assets/vite.svg";
+import img from "../assets/headquart.webp";
 import { useNavigate } from "react-router-dom";
 
 type Room = {

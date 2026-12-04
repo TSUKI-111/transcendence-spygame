@@ -4,14 +4,15 @@ import ClueScreen from "../components/game/ClueScreen";
 import VoteScreen from "../components/game/VoteScreen";
 import DiscussionScreen from "../components/game/DiscussionScreen";
 import ResultScreen from "../components/game/ResultScreen";
-import ava from "../assets/vite.svg";
 import { useAuth } from "../context/AuthContext";
 import { useCountdown } from "../hooks/useCountdown";
+import { avatarSrc } from "../avatars";
 import type {
   ServerPhase,
   GamePlayerView,
 } from "../types/game";
 import { useGame } from "../hooks/useGame";
+import { useEffect, useState } from "react";
 
 export type Phase = "ROLE" | ServerPhase | "RESULT";
 const phases: Phase[] = [
@@ -43,6 +44,14 @@ const {
 } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
 
 const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
+
+const [roleSeen, setRoleSeen] = useState(false);
+
+useEffect(() => {
+  const id = setTimeout(() => setRoleSeen(true), 10000);
+  return () => clearTimeout(id);
+}, []);
+
   async function leaveAfterGame() {
     try {
       await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
@@ -54,10 +63,10 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
   }
 
   const phase: Phase = finalResult
-    ? "RESULT"
-    : phaseEvent
-      ? phaseEvent.phase
-      : "ROLE";
+  ? "RESULT"
+  : !roleSeen || !phaseEvent
+    ? "ROLE"
+    : phaseEvent.phase;
   const currentStep = phases.indexOf(phase);
 
   const roundClues = clues.filter(
@@ -82,9 +91,7 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
     <main className="p-6">
       <div className="flex justify-between" id="game header">
         <div className="flex items-center gap-6">
-          <h1>
-            lobby <span className="font-mono"> F8X334H </span>
-          </h1>
+          <h1> {user?.displayName}'s lobby </h1>
           {myState && (
             <span
               className={
@@ -121,7 +128,7 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <img src={ava} className="h-8 w-8 rounded-full object-cover" />
+          <img src={avatarSrc(user?.avatarId)} className="h-8 w-8 rounded-full object-cover" />
           <span>{user?.displayName}</span>
         </div>
       </div>
@@ -130,7 +137,13 @@ const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
         <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
       )}
 
-      {phase === "ROLE" && <RoleScreen />}
+      {phase === "ROLE" && (<RoleScreen
+        players={gamePlayers}
+        meId={user?.id ?? null}
+        role={myState?.role ?? null}
+        secretWord={myState?.secretWord ?? null}
+
+      />)}
       {phase === "CLUE_SUBMISSION" && (
         <ClueScreen
           players={gamePlayers}

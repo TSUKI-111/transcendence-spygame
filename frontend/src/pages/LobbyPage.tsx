@@ -8,16 +8,18 @@ import { socket } from "../socket";
 import type { GamePhaseEvent } from "../types/game";
 import { useAuth } from "../context/AuthContext";
 import type { Room, RoomPlayer } from "../types/game.ts";
+import { ChatBox } from "../components/ChatBox.tsx";
+import { avatarSrc } from "../avatars";
 
 export default function LobbyPage() {
-  const [room, setRoom] = useState<Room | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const navigate = useNavigate();
   const location = useLocation();
   const inviteCode = location.state?.inviteCode;
   const { roomId } = useParams();
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const [room, setRoom] = useState<Room | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   async function leaveRoom(roomId: string) {
     try {
@@ -126,12 +128,11 @@ export default function LobbyPage() {
     }
     return (
       <div className="flex w-24 flex-col items-center gap-1">
-        {/* <img
-        src={player.avatarUrl}
-        className={`h-20 w-20 rounded-full bg-slate-400 object-cover ring-2 ${player.isHost ? "ring-lime-300" : "ring-violet-500"}`}
-      /> */}
-        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400">
-          +
+        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-slate-600 text-slate-400">
+          <img
+            src={avatarSrc(player.avatarId)}
+            className="h-20 w-20 rounded-full object-cover"
+          />
         </div>
         <p className="text-sm font-semibold">{player.displayName}</p>
         <p className="text-xs text-lime-300">
@@ -230,20 +231,7 @@ export default function LobbyPage() {
           </div>
         </div>
 
-        <div className="flex w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
-          <h1 className="font-bold">Room chat</h1>
-          <p className="flex-1 text-sm text-slate-300">chat will go here</p>
-          <form className="flex gap-2">
-            <input
-              placeholder="chat here"
-              className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
-            ></input>
-            <button className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">
-              {" "}
-              send
-            </button>
-          </form>
-        </div>
+        <ChatBox roomId={roomId} />
       </div>
 
       <div className="flex gap-4">

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
-import ava from "../../assets/vite.svg";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
+import { avatarSrc } from "../../avatars";
 
 type Props = {
   players: GamePlayerView[];
@@ -56,7 +56,7 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
           >
             {myClue ? "Clue sent" : "Send Clue"}
           </button>
-          {error && <p className="text-sm text-red-400">{error}</p>};
+          {error && <p className="text-sm text-red-400">{error}</p>}
         </form>
 
         <div className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-8">
@@ -68,7 +68,7 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
           </div>
           <div id="player-list" className="flex flex-col gap-2">
             <div className="flex items-center gap-3 rounded-lg border border-violet-500 bg-violet-500/20 p-3">
-              <img src={ava} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
+              <img src={avatarSrc(me.avatarId)} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
               <div className="flex-1">
                 <p>{me.displayName}</p>
                 <p className="text-xs text-violet-400">your clue</p>
@@ -84,7 +84,7 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
                   key={player.id}
                   className={`flex items-center gap-3 rounded-lg bg-slate-900/60 p-3 ${player.out ? "opacity-40" : ""}`}
                 >
-                  <img src={ava} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
+                  <img src={avatarSrc(player.avatarId)} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
                   <div className="flex-1">
                     <p>{player.displayName}</p>
                     <p className="text-xs text-slate-400">

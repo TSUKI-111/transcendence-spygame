@@ -1,6 +1,8 @@
 
 import ava from "../../assets/vite.svg";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
+import { avatarSrc } from "../../avatars";
+
 
 type Props = {
   players: GamePlayerView[];
@@ -40,7 +42,7 @@ export default function DiscussionScreen({ players, clues, secondsLeft, totalSec
               className="flex w-28 flex-col items-center gap-3 rounded-xl bg-slate-800 p-3"
             >
               <p className="text-sm">{player.displayName}</p>
-              <img src={ava} className="h-16 w-16 rounded-full object-cover ring-2 ring-violet-500" />
+              <img src={avatarSrc(player.avatarId)} className="h-16 w-16 rounded-full object-cover ring-2 ring-violet-500" />
               <p className="w-full truncate rounded-md bg-slate-900 px-2 py-1 text-center text-sm">
                 {clues.find((clue) => clue.userId === player.id)?.clue ?? "—"}
               </p>
