@@ -1,5 +1,4 @@
 import img from "../../assets/spy-role.png"
-import ava from "../../assets/vite.svg";
 import type { GamePlayerView } from "../../types/game";
 import { avatarSrc } from "../../avatars";
 

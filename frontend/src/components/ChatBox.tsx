@@ -1,6 +1,8 @@
 import type { Message, ChatHistory } from "../types/game";
 import { useEffect, useState } from "react";
 import { socket } from "../socket";
+import type { SubmitEvent } from "react";
+
 
 export function ChatBox({ roomId }: { roomId: string | undefined }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -35,7 +37,7 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
   }, [roomId]);
 
 
-  function HandleSent(e) {
+  function HandleSent(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!cont) return;
     socket.emit("chat.send_message", { roomId, content: cont });

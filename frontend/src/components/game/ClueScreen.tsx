@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
-import ava from "../../assets/vite.svg";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
 import { avatarSrc } from "../../avatars";
 

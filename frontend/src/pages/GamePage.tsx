@@ -4,7 +4,6 @@ import ClueScreen from "../components/game/ClueScreen";
 import VoteScreen from "../components/game/VoteScreen";
 import DiscussionScreen from "../components/game/DiscussionScreen";
 import ResultScreen from "../components/game/ResultScreen";
-import ava from "../assets/vite.svg";
 import { useAuth } from "../context/AuthContext";
 import { useCountdown } from "../hooks/useCountdown";
 import { avatarSrc } from "../avatars";
