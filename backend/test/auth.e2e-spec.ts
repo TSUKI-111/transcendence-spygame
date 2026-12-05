@@ -631,4 +631,167 @@ describe('Authentication — parcours complet', () => {
       });
     }
   }, 30_000);
+
+    it('normalise displayName et respecte son unicité sans distinction de casse', async () => {
+    if (!app || !databaseVerified) {
+      throw new Error('Application ou base de test non initialisée');
+    }
+
+    const server = app.getHttpServer();
+    const testSuffix = randomBytes(6).toString('hex');
+
+    // 4 + 12 = 16 caractères après normalisation NFC.
+    const nameA = `Éric${testSuffix}`;
+    const nameB = `Autre${testSuffix}`;
+    const password = 'Une phrase secrete pour tester';
+
+    const accountA = {
+      username: `unique_a_${testSuffix}`,
+      email: `unique_a_${testSuffix}@example.com`,
+      password,
+      displayName: nameA,
+    };
+
+    const accountB = {
+      username: `unique_b_${testSuffix}`,
+      email: `unique_b_${testSuffix}@example.com`,
+      password,
+      displayName: nameB,
+    };
+
+    const duplicateAccount = {
+      username: `unique_c_${testSuffix}`,
+      email: `unique_c_${testSuffix}@example.com`,
+      password,
+    };
+
+    try {
+      // E + accent combinant devient É.
+      // Vérifie aussi les espaces Unicode aux extrémités.
+      const registrationA = await request(server)
+        .post('/auth/register')
+        .set('Origin', ORIGIN)
+        .send({
+          ...accountA,
+          displayName: `\u00A0E\u0301ric${testSuffix}\uFEFF`,
+        })
+        .expect(201);
+
+      expect(registrationA.body.displayName).toBe(nameA);
+
+      const storedA = await prisma.user.findUniqueOrThrow({
+        where: { email: accountA.email },
+      });
+
+      expect(storedA.displayName).toBe(nameA);
+      expect(storedA.displayName.normalize('NFC')).toBe(storedA.displayName);
+
+      await request(server)
+        .post('/auth/register')
+        .set('Origin', ORIGIN)
+        .send(accountB)
+        .expect(201);
+
+      // Même nom exact puis variante de casse et d'encodage Unicode.
+      for (const displayName of [
+        nameA,
+        `  e\u0301RIC${testSuffix}  `,
+      ]) {
+        await request(server)
+          .post('/auth/register')
+          .set('Origin', ORIGIN)
+          .send({ ...duplicateAccount, displayName })
+          .expect(409);
+
+        expect(
+          await prisma.user.findUnique({
+            where: { email: duplicateAccount.email },
+          }),
+        ).toBeNull();
+      }
+
+      const login = await request(server)
+        .post('/auth/login')
+        .set('Origin', ORIGIN)
+        .send({
+          email: accountA.email,
+          password,
+        })
+        .expect(200);
+
+      const rawCookies = login.headers['set-cookie'];
+      const cookies = Array.isArray(rawCookies)
+        ? rawCookies
+        : rawCookies
+          ? [rawCookies]
+          : [];
+
+      const sessionHeader = cookies.find((cookie) =>
+        cookie.startsWith('__Host-spygame_session='),
+      );
+
+      if (!sessionHeader) {
+        throw new Error('Cookie de session absent');
+      }
+
+      const sessionCookie = sessionHeader.split(';')[0]!;
+
+      // Son propre nom reste autorisé :
+      // inchangé, casse différente, puis représentation décomposée.
+      for (const [input, expected] of [
+        [nameA, nameA],
+        [nameA.toUpperCase(), nameA.toUpperCase()],
+        [`  E\u0301ric${testSuffix}  `, nameA],
+      ]) {
+        const updated = await request(server)
+          .put('/auth/me')
+          .set('Origin', ORIGIN)
+          .set('Cookie', sessionCookie)
+          .send({ displayName: input })
+          .expect(200);
+
+        expect(updated.body.displayName).toBe(expected);
+
+        const stored = await prisma.user.findUniqueOrThrow({
+          where: { email: accountA.email },
+        });
+
+        expect(stored.displayName).toBe(expected);
+      }
+
+      // A ne peut pas prendre le nom de B, même avec une autre casse.
+      await request(server)
+        .put('/auth/me')
+        .set('Origin', ORIGIN)
+        .set('Cookie', sessionCookie)
+        .send({ displayName: `  ${nameB.toUpperCase()}  ` })
+        .expect(409);
+
+      const finalProfile = await request(server)
+        .get('/auth/me')
+        .set('Cookie', sessionCookie)
+        .expect(200);
+
+      expect(finalProfile.body.displayName).toBe(nameA);
+
+      const finalA = await prisma.user.findUniqueOrThrow({
+        where: { email: accountA.email },
+      });
+      const finalB = await prisma.user.findUniqueOrThrow({
+        where: { email: accountB.email },
+      });
+
+      expect(finalA.displayName).toBe(nameA);
+      expect(finalB.displayName).toBe(nameB);
+    } finally {
+      await prisma.user.deleteMany({
+        where: {
+          OR: [accountA, accountB, duplicateAccount].map(
+            ({ email, username }) => ({ email, username }),
+          ),
+        },
+      });
+    }
+  }, 30_000);
+
 });

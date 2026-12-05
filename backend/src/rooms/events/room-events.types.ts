@@ -2,6 +2,7 @@ export interface PublicPlayer {
   id: number;
   username: string;
   displayName: string;
+  avatarId: number | null;
 }
 
 export interface RoomPlayerJoinedPayload {
@@ -23,7 +24,7 @@ export interface RoomHostChangedPayload {
 export interface RoomGameStartedPayload {
   roomId: string;
   gameId: string;
-  phase: 'CLUE_SUBMISSION'
+  phase: 'CLUE_SUBMISSION';
   roundNumber: number;
   phaseEndsAt: string;
 }

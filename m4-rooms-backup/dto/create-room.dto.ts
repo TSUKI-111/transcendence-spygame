@@ -1,4 +1,13 @@
-import {IsInt, IsString, MinLength, MaxLength, Max, Min, IsBoolean, IsOptional} from 'class-validator'
+import {
+  IsInt,
+  IsString,
+  MinLength,
+  MaxLength,
+  Max,
+  Min,
+  IsBoolean,
+  IsOptional,
+} from "class-validator";
 
 export class CreateRoomDto {
   @IsString()
@@ -10,7 +19,7 @@ export class CreateRoomDto {
   @IsInt()
   @Max(8)
   @Min(3)
-  max_players: number = 8;
+  maxPlayers: number = 8;
 
   @IsOptional()
   @IsBoolean()

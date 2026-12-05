@@ -1,9 +1,16 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty } from '@nestjs/swagger';
 
-export class RoomHostResponseDto{
-    @ApiProperty({example: 1})
-    id: number;
+export class RoomHostResponseDto {
+  @ApiProperty({ example: 1 })
+  id: number;
 
-    @ApiProperty({example: 'Marouan'})
-    displayName: string;
+  @ApiProperty({ example: 'Marouan' })
+  displayName: string;
+
+  @ApiProperty({
+    example: 3,
+    type: Number,
+    nullable: true,
+  })
+  avatarId: number | null;
 }

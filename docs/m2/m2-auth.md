@@ -45,7 +45,7 @@ and is currently null.
 
 Registration:
 - username: 3–30 characters; letters, digits and underscore only.
-- displayName: 1–50 characters; cannot contain only whitespace.
+- displayName: 3–20 characters after JavaScript trim(); original casing is preserved.
 - email: valid email address, maximum 254 characters.
 - password: 15–128 characters.
 - avatarId: optional integer from 1 to 8; no implicit string conversion.
@@ -57,7 +57,7 @@ Login:
 Profile update:
 - Only displayName is accepted.
 - Leading and trailing whitespace is removed before validation.
-- The resulting name must contain 1–50 characters.
+- The resulting name must contain 3–20 characters.
 - The account ID comes from the verified session, never from the body.
 
 ## Errors
@@ -65,7 +65,12 @@ Profile update:
 - 400: invalid input or unexpected body fields.
 - 401: incorrect credentials, missing session, invalid or expired session.
 - 403: missing or unauthorized Origin on a state-changing request.
-- 409: username or email already used.
+- 409: uniqueness conflict. Registration handles username/email conflicts
+  and is prepared to handle displayName conflicts. Profile updates are
+  prepared to return 409 for displayName conflicts.
+
+Case-insensitive displayName uniqueness is pending M5's database migration
+and integration tests. API error handling alone does not enforce uniqueness.
 
 The response message may be a string or an array of validation messages.
 

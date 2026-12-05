@@ -4,14 +4,26 @@ import playimg from "../assets/icons/crown.png";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
+import friendsimg from  "../assets/icons/friends.png"
+import userimg from "../assets/icons/user.png"
+import { useEffect } from "react";
+import { socket } from "../socket";
+
 
 const links = [
   { to: "/play", label: "Play", img: roomsimg },
   { to: "/rooms", label: "Rooms", img: playimg },
+  { to: "/friends", label: "Friends", img: friendsimg },
+  { to: "/profile", label: "Profile", img: userimg},
 ];
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+
+  useEffect(() => {
+  if (user && !socket.connected) socket.connect();
+}, [user]);
+
   const navigate = useNavigate();
   const location = useLocation();
   const isInLobby =
@@ -19,6 +31,7 @@ export default function AppLayout() {
   location.pathname.includes("/game/");
 
   async function handleLogout() {
+    socket.disconnect();
     await logout();
     navigate("/login");
   }
@@ -29,7 +42,7 @@ export default function AppLayout() {
         <h1 className="text-4xl">
           SPY <span className="text-violet-500"> GAME </span>{" "}
         </h1>
-        <h1>{user?.username}</h1>
+        <h1>{user?.displayName}</h1>
         <nav className="flex flex-1 flex-col gap-1 mt-10">
           {links.map((link) => (
             <div key={link.to} className="flex flex-row items-center">

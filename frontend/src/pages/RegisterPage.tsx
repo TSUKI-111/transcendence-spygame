@@ -38,6 +38,7 @@ export default function RegisterPage() {
           displayName: displayname,
           email,
           password: pass1,
+          avatarId,
         }),
       });
 

@@ -135,6 +135,7 @@ describe('RoomsService', () => {
           host: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
@@ -161,6 +162,7 @@ describe('RoomsService', () => {
             select: {
               id: true,
               displayName: true,
+              avatarId: true,
             },
           },
           players: {
@@ -182,6 +184,7 @@ describe('RoomsService', () => {
           host: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
           maxPlayers: 8,
           status: 'WAITING',
@@ -197,7 +200,7 @@ describe('RoomsService', () => {
         {
           id: 1,
           name: 'Room Alpha',
-          host: { id: 10, displayName: 'Marouan' },
+          host: { id: 10, displayName: 'Marouan', avatarId: 3 },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
           status: 'WAITING',
@@ -207,7 +210,7 @@ describe('RoomsService', () => {
         {
           id: 2,
           name: 'Room Beta',
-          host: { id: 20, displayName: 'Yassine' },
+          host: { id: 20, displayName: 'Yassine', avatarId: 5 },
           players: [{ userId: 3 }],
           maxPlayers: 5,
           status: 'WAITING',
@@ -224,7 +227,7 @@ describe('RoomsService', () => {
         {
           id: 1,
           name: 'Room Alpha',
-          host: { id: 10, displayName: 'Marouan' },
+          host: { id: 10, displayName: 'Marouan', avatarId: 3 },
           maxPlayers: 8,
           status: 'WAITING',
           isPrivate: false,
@@ -234,7 +237,7 @@ describe('RoomsService', () => {
         {
           id: 2,
           name: 'Room Beta',
-          host: { id: 20, displayName: 'Yassine' },
+          host: { id: 20, displayName: 'Yassine', avatarId: 5 },
           maxPlayers: 5,
           status: 'WAITING',
           isPrivate: false,
@@ -280,6 +283,7 @@ describe('RoomsService', () => {
           host: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
@@ -459,18 +463,21 @@ describe('RoomsService', () => {
       host: {
         id: 10,
         displayName: 'Marouan',
+        avatarId: 3,
       },
       players: [
         {
           user: {
             id: 10,
             displayName: 'Marouan',
+            avatarId: 3,
           },
         },
         {
           user: {
             id: 42,
             displayName: 'Yassine',
+            avatarId: 5,
           },
         },
       ],
@@ -519,8 +526,8 @@ describe('RoomsService', () => {
       const result = await roomsService.findOne(roomId, userId);
 
       expect(result.players).toEqual([
-        { id: 10, displayName: 'Marouan' },
-        { id: 42, displayName: 'Yassine' },
+        { id: 10, displayName: 'Marouan', avatarId: 3 },
+        { id: 42, displayName: 'Yassine', avatarId: 5 },
       ]);
 
       expect(result.playersCount).toBe(2);
@@ -548,6 +555,7 @@ describe('RoomsService', () => {
             id: 10,
             username: 'player1',
             displayName: 'Player 1',
+            avatarId: 3,
           },
         },
         {
@@ -555,6 +563,7 @@ describe('RoomsService', () => {
             id: userId,
             username: 'player2',
             displayName: 'Player 2',
+            avatarId: 5,
           },
         },
       ],
@@ -595,6 +604,7 @@ describe('RoomsService', () => {
           id: userId,
           username: 'player2',
           displayName: 'Player 2',
+          avatarId: 5,
         },
       });
 
@@ -823,6 +833,7 @@ describe('RoomsService', () => {
             id: userId,
             username: 'testuser',
             displayName: 'Test User',
+            avatarId: 5,
           },
         },
       ],
@@ -868,6 +879,7 @@ describe('RoomsService', () => {
           id: userId,
           username: 'testuser',
           displayName: 'Test User',
+          avatarId: 5,
         },
       });
 
@@ -1024,6 +1036,7 @@ describe('RoomsService', () => {
       host: {
         id: 1,
         displayName: 'Host',
+        avatarId: 3,
       },
       maxPlayers: 8,
       status: 'IN_GAME',
@@ -1031,13 +1044,13 @@ describe('RoomsService', () => {
       createdAt: new Date('2026-01-01T10:00:00.000Z'),
       players: [
         {
-          user: { id: 1, displayName: 'Host' },
+          user: { id: 1, displayName: 'Host', avatarId: 3 },
         },
         {
-          user: { id: 2, displayName: 'Player 2' },
+          user: { id: 2, displayName: 'Player 2', avatarId: 5 },
         },
         {
-          user: { id: 3, displayName: 'Player 3' },
+          user: { id: 3, displayName: 'Player 3', avatarId: null },
         },
       ],
     };
@@ -1079,6 +1092,7 @@ describe('RoomsService', () => {
             select: {
               id: true,
               displayName: true,
+              avatarId: true,
             },
           },
           players: {
@@ -1087,6 +1101,7 @@ describe('RoomsService', () => {
                 select: {
                   id: true,
                   displayName: true,
+                  avatarId: true,
                 },
               },
             },
@@ -1107,15 +1122,16 @@ describe('RoomsService', () => {
         host: {
           id: 1,
           displayName: 'Host',
+          avatarId: 3,
         },
         maxPlayers: 8,
         status: 'IN_GAME',
         isPrivate: false,
         createdAt: new Date('2026-01-01T10:00:00.000Z'),
         players: [
-          { id: 1, displayName: 'Host' },
-          { id: 2, displayName: 'Player 2' },
-          { id: 3, displayName: 'Player 3' },
+          { id: 1, displayName: 'Host', avatarId: 3 },
+          { id: 2, displayName: 'Player 2', avatarId: 5 },
+          { id: 3, displayName: 'Player 3', avatarId: null },
         ],
         playersCount: 3,
         game: {
@@ -1173,14 +1189,14 @@ describe('RoomsService', () => {
 
     it('publishes room.game_started after a successful start', async () => {
       const receivedEvents: RoomEvent[] = [];
-    
-      const subscription = roomEventsPublisher.events$.subscribe(
-        event => receivedEvents.push(event),
+
+      const subscription = roomEventsPublisher.events$.subscribe((event) =>
+        receivedEvents.push(event),
       );
-    
+
       try {
         await roomsService.startRoom(roomId, hostId);
-      
+
         expect(receivedEvents).toEqual([
           {
             event: 'room.game_started',

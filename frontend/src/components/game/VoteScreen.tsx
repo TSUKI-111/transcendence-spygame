@@ -1,6 +1,8 @@
 import { useState } from "react";
 import ava from "../../assets/vite.svg";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
+import { avatarSrc } from "../../avatars";
+
 
 type Props = {
   players: GamePlayerView[];
@@ -74,7 +76,7 @@ export default function VoteScreen({ players, clues, meId, secondsLeft, totalSec
                 {player.id === meId && " (you)"}
               </p>
               <img
-                src={ava}
+                src={avatarSrc(player.avatarId)}
                 className={`h-16 w-16 rounded-full bg-slate-400 object-cover ring-2 ${
                   player.id === selectedId ? "ring-violet-500" : "ring-slate-600"
                 }`}
