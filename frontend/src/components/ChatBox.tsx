@@ -2,12 +2,20 @@ import type { Message, ChatHistory } from "../types/game";
 import { useEffect, useState } from "react";
 import { socket } from "../socket";
 import type { SubmitEvent } from "react";
+import { useRef } from "react";
+
+type Props = {
+  roomId: string | undefined;
+  meId: number;
+}
 
 
-export function ChatBox({ roomId }: { roomId: string | undefined }) {
+export function ChatBox({ roomId, meId }:Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [cont, setCont] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+
+  const bottomRef = useRef<HTMLLIElement>(null);
 
   type chatError = { code: string; message: string };
 
@@ -36,6 +44,9 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
     };
   }, [roomId]);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
   function HandleSent(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,15 +56,18 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
   }
 
   return (
-    <div className="flex w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
+    <div className="flex h-96 xl:h-[75vh] xl:w-1/3 w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
       <h1 className="font-bold">Room chat</h1>
-      <ul>
+      <ul className="flex h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {messages.map((msg) => (
-          <div className="flex flex-col">
-            <p> {msg.displayName} :</p>
-            <p> {msg.content}</p>
-          </div>
+          <li key={msg.id} className="flex flex-col">
+            <span className={"font-semibold" + (msg.userId === meId ? " text-green-400" : " text-violet-600")}>
+              {msg.displayName}:{" "}
+            </span>
+            {msg.content}
+          </li>
         ))}
+        <li ref={bottomRef} />
       </ul>
       <form onSubmit={(e) => HandleSent(e)} className="flex gap-2">
         <input
@@ -64,7 +78,10 @@ export function ChatBox({ roomId }: { roomId: string | undefined }) {
           placeholder="chat here"
           className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
         ></input>
-        <button type="submit" className="h-11 rounded-lg bg-violet-500 px-4 font-semibold">
+        <button
+          type="submit"
+          className="h-11 rounded-lg bg-violet-500 px-4 font-semibold"
+        >
           {" "}
           send
         </button>

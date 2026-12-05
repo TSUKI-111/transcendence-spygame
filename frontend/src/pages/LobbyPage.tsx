@@ -150,7 +150,7 @@ export default function LobbyPage() {
     ...Array.from({ length: emptySlots }, () => null),
   ];
 
-  if (!room) return <p>Loading room...</p>;
+  if (!room || !user) return <p>Loading room...</p>;
   const isHost = user?.id === room.host.id;
   const canStart = isHost && room.players.length >= 3 && !starting;
 
@@ -231,7 +231,7 @@ export default function LobbyPage() {
           </div>
         </div>
 
-        <ChatBox roomId={roomId} />
+        <ChatBox roomId={roomId} meId={user.id} />
       </div>
 
       <div className="flex gap-4">

@@ -62,6 +62,8 @@ useEffect(() => {
     navigate("/play");
   }
 
+  if (!roomId || !gameId) return <p>Invalid game link</p>;
+
   const phase: Phase = finalResult
   ? "RESULT"
   : !roleSeen || !phaseEvent
@@ -87,6 +89,7 @@ useEffect(() => {
         ? "Tie: nobody eliminated"
         : "No votes: nobody eliminated";
 
+        if(!user) return (<div> loading failed .... </div>)
   return (
     <main className="p-6">
       <div className="flex justify-between" id="game header">
@@ -161,16 +164,19 @@ useEffect(() => {
           clues={roundClues}
           secondsLeft={secondsLeft}
           totalSeconds={phaseTotal}
+          roomId={roomId}
+          meId={user.id}
         />
       )}
       {phase === "VOTING" && (
         <VoteScreen
           players={gamePlayers}
           clues={roundClues}
-          meId={user?.id ?? null}
+          meId={user.id}
           secondsLeft={secondsLeft}
           totalSeconds={phaseTotal}
           onSubmitVote={submitVote}
+          roomId={roomId}
         />
       )}
       {phase === "RESULT" && finalResult && (
