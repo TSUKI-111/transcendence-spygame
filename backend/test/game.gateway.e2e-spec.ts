@@ -19,6 +19,9 @@ import { RoomsService } from '../src/rooms/rooms.service.js';
 import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
 import { GameGateway } from '../src/game/game.gateway.js';
 import { GameService } from '../src/game/game.service.js';
+import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
+import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
+import { GamePresenceService } from '../src/game/game-presence.service.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -63,6 +66,21 @@ describe('GameGateway Socket.IO E2E', () => {
         RoomEventsPublisher,
         GameGateway,
         GameEventsService,
+        SocketServerRef,
+        GamePresenceService,
+        {
+          provide: GamePresenceLifecycleService,
+          useValue: {
+            reconnectFromRoom: vi.fn(),
+
+            reconnect: vi.fn(
+              (_socket: unknown, gameId: string, userId: number) =>
+                getPlayerState(gameId, userId),
+            ),
+
+            disconnect: vi.fn(),
+          },
+        },
         {
           provide: RoomsService,
           useValue: { verifyPlayerMembership: vi.fn() },
