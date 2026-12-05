@@ -16,6 +16,8 @@ import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
 import { RoomsService } from './rooms.service.js';
+import { Logger } from '@nestjs/common';
+import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
 
 @WebSocketGateway({
   cors: {
@@ -25,12 +27,15 @@ import { RoomsService } from './rooms.service.js';
 })
 export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
   private subscription?: Subscription;
+  private readonly logger = new Logger();
 
   constructor(
     private readonly roomEventsPublisher: RoomEventsPublisher,
     private readonly roomsService: RoomsService,
     private readonly wsAuth: WsSessionAuthService,
     private readonly socketServerRef: SocketServerRef,
+
+    private readonly gamePresenceLifecycleService: GamePresenceLifecycleService,
   ) {}
 
   afterInit(server: Server): void {
@@ -75,6 +80,14 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     }
 
     await client.join(dto.roomId);
+    try {
+      await this.gamePresenceLifecycleService.reconnectFromRoom(client,dto.roomId,user.id,);
+    }
+    catch (error) {
+    this.logger.error(
+      `Game presence restoration failed for user ${user.id} in room ${dto.roomId}`,
+      error instanceof Error ? error.stack : String(error),
+    );}
   }
 
   onModuleDestroy(): void {

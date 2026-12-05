@@ -14,6 +14,7 @@ import type { RoomGameStartedPayload } from './events/room-events.types.js';
 import { SocketServerRef } from './socket-server-ref.service.js';
 
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
+import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
 
 @Injectable()
 export class RoomGamePresenceListener
@@ -24,8 +25,7 @@ export class RoomGamePresenceListener
   constructor(
     private readonly roomEvents: RoomEventsPublisher,
     private readonly socketServerRef: SocketServerRef,
-    private readonly gameService: GameService,
-    private readonly gamePresence: GamePresenceService,
+    private readonly lifecycle: GamePresenceLifecycleService,
   ) {}
 
   onModuleInit(): void {
@@ -73,33 +73,15 @@ export class RoomGamePresenceListener
       }
 
       try {
-        const authorized =
-          await this.gameService.canReceiveGameEvents(
-            payload.gameId,
-            user.id,
-          );
-
-        if (!authorized) {
-          continue;
-        }
-
-        // Authorization is asynchronous.
-        // The socket may have disconnected during the check.
-        if (
-          !socket.connected ||
-          !socket.rooms.has(payload.roomId)
-        ) {
-          continue;
-        }
-
-        this.gamePresence.bindSocket(
+        await this.lifecycle.bindStartedGameSocket(
+          socket,
+          payload.roomId,
           payload.gameId,
           user.id,
-          socket.id,
         );
       } catch (error) {
         console.error(
-          `Could not bind socket ${socket.id} to game ${payload.gameId}:`,
+          `Could not associate socket ${socket.id} with game ${payload.gameId}:`,
           error,
         );
       }

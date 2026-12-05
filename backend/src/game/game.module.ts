@@ -9,7 +9,7 @@ import { GamePresenceLifecycleService } from './game-presence-lifecycle.service.
 @Module(
 {
 	providers: [GameService, GameTimerService, GameEventsService , GameGateway, GamePresenceService, GamePresenceLifecycleService],
-	exports: [GameService, GameEventsService, GamePresenceService]
+	exports: [GameService, GameEventsService, GamePresenceService, GamePresenceLifecycleService]
 })
 
 export class GameModule {}

@@ -55,4 +55,9 @@ export class GamePresenceService{
             lastSocket
         };
     }
+    isBound(socketId: string, gameId: string, userId: number): boolean {
+        const binding = this.socketBindings.get(socketId);
+
+        return binding?.gameId === gameId && binding.userId === userId;
+    }
 }

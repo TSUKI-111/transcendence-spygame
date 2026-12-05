@@ -1,14 +1,15 @@
+
 import { describe, it, expect, vi } from 'vitest';
 import type { Server } from 'socket.io';
 
 import { RoomGamePresenceListener } from './room-game-presence.listener.js';
 import type { RoomEventsPublisher } from './events/room-events.publisher.js';
-import type { GameService } from '../game/game.service.js';
-import type { GamePresenceService } from '../game/game-presence.service.js';
 import type { SocketServerRef } from './socket-server-ref.service.js';
+import type { GamePresenceLifecycleService } from
+  '../game/game-presence-lifecycle.service.js';
 
 describe('RoomGamePresenceListener', () => {
-  it('binds only authorized, connected room sockets', async () => {
+  it('delegates authenticated room sockets to the lifecycle coordinator', async () => {
     const alice = {
       id: 'socket-A',
       connected: true,
@@ -37,17 +38,14 @@ describe('RoomGamePresenceListener', () => {
       },
     } as unknown as Server;
 
-    const bindSocket = vi.fn();
-    const canReceiveGameEvents = vi.fn()
-      .mockImplementation(async (_gameId: string, userId: number) =>
-        userId === 42,
-      );
+    const bindStartedGameSocket = vi.fn().mockResolvedValue(undefined);
 
     const listener = new RoomGamePresenceListener(
       {} as RoomEventsPublisher,
       { get: () => server } as SocketServerRef,
-      { canReceiveGameEvents } as unknown as GameService,
-      { bindSocket } as unknown as GamePresenceService,
+      {
+        bindStartedGameSocket,
+      } as unknown as GamePresenceLifecycleService,
     );
 
     await listener.bindStartedGame({
@@ -58,18 +56,27 @@ describe('RoomGamePresenceListener', () => {
       phaseEndsAt: new Date().toISOString(),
     });
 
-    expect(bindSocket).toHaveBeenCalledOnce();
-    expect(bindSocket).toHaveBeenCalledWith(
+    expect(bindStartedGameSocket).toHaveBeenCalledTimes(2);
+
+    expect(bindStartedGameSocket).toHaveBeenCalledWith(
+      alice,
+      'room-123',
       'game-123',
       42,
-      'socket-A',
+    );
+
+    expect(bindStartedGameSocket).toHaveBeenCalledWith(
+      bob,
+      'room-123',
+      'game-123',
+      99,
     );
   });
 
-  it('does not bind a socket that disconnects during authorization', async () => {
+  it('skips sockets that are already disconnected', async () => {
     const alice = {
       id: 'socket-A',
-      connected: true,
+      connected: false,
       rooms: new Set(['room-123']),
       data: { user: { id: 42 } },
     };
@@ -81,22 +88,20 @@ describe('RoomGamePresenceListener', () => {
             ['room-123', new Set(['socket-A'])],
           ]),
         },
-        sockets: new Map([['socket-A', alice]]),
+        sockets: new Map([
+          ['socket-A', alice],
+        ]),
       },
     } as unknown as Server;
 
-    const bindSocket = vi.fn();
+    const bindStartedGameSocket = vi.fn();
 
     const listener = new RoomGamePresenceListener(
       {} as RoomEventsPublisher,
       { get: () => server } as SocketServerRef,
       {
-        canReceiveGameEvents: vi.fn().mockImplementation(async () => {
-          alice.connected = false;
-          return true;
-        }),
-      } as unknown as GameService,
-      { bindSocket } as unknown as GamePresenceService,
+        bindStartedGameSocket,
+      } as unknown as GamePresenceLifecycleService,
     );
 
     await listener.bindStartedGame({
@@ -107,6 +112,48 @@ describe('RoomGamePresenceListener', () => {
       phaseEndsAt: new Date().toISOString(),
     });
 
-    expect(bindSocket).not.toHaveBeenCalled();
+    expect(bindStartedGameSocket).not.toHaveBeenCalled();
+  });
+
+  it('skips sockets without an authenticated user', async () => {
+    const guest = {
+      id: 'socket-guest',
+      connected: true,
+      rooms: new Set(['room-123']),
+      data: {},
+    };
+
+    const server = {
+      sockets: {
+        adapter: {
+          rooms: new Map([
+            ['room-123', new Set(['socket-guest'])],
+          ]),
+        },
+        sockets: new Map([
+          ['socket-guest', guest],
+        ]),
+      },
+    } as unknown as Server;
+
+    const bindStartedGameSocket = vi.fn();
+
+    const listener = new RoomGamePresenceListener(
+      {} as RoomEventsPublisher,
+      { get: () => server } as SocketServerRef,
+      {
+        bindStartedGameSocket,
+      } as unknown as GamePresenceLifecycleService,
+    );
+
+    await listener.bindStartedGame({
+      roomId: 'room-123',
+      gameId: 'game-123',
+      phase: 'CLUE_SUBMISSION',
+      roundNumber: 1,
+      phaseEndsAt: new Date().toISOString(),
+    });
+
+    expect(bindStartedGameSocket).not.toHaveBeenCalled();
   });
 });

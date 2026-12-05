@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Socket } from 'socket.io';
-
+import { PrismaService } from '../prisma/prisma.service.js';
 import { GameService } from './game.service.js';
 import { GamePresenceService } from './game-presence.service.js';
 
@@ -13,6 +13,7 @@ export class GamePresenceLifecycleService {
   constructor(
     private readonly gameService: GameService,
     private readonly presence: GamePresenceService,
+    private readonly prisma: PrismaService,
   ) {}
 
   // Serialize database transitions for one game/player.
@@ -92,33 +93,37 @@ export class GamePresenceLifecycleService {
       }
 
       // true means this player had no tracked sockets.
-      const firstSocket = this.presence.bindSocket(
+    const wasAlreadyBound = this.presence.isBound(
+      socket.id,
+      gameId,
+      userId,
+    );
+
+    if (!wasAlreadyBound) {
+      this.presence.bindSocket(
         gameId,
         userId,
         socket.id,
       );
+    }
 
-      if (!firstSocket) {
-        return state;
-      }
-
-      try {
-        // M1 validates whether the game/player can reconnect.
-        return await this.gameService.reconnectPlayer(
-          gameId,
-          userId,
-        );
-      } catch (error) {
-        // Undo our new association on failure.
+    try {
+      return await this.gameService.reconnectPlayer(
+        gameId,
+        userId,
+      );
+    } catch (error) {
+      // Only undo a socket binding created by this operation.
+      if (!wasAlreadyBound) {
         this.presence.unbindSocket(socket.id);
-
-        if (this.isGameNotActive(error)) {
-          // Terminal games allow state retrieval, not mutation.
-          return this.gameService.getPlayerState(gameId, userId);
-        }
-
-        throw error;
       }
+
+      if (this.isGameNotActive(error)) {
+        return this.gameService.getPlayerState(gameId, userId);
+      }
+
+      throw error;
+    }
     });
   }
 
@@ -131,5 +136,64 @@ export class GamePresenceLifecycleService {
       error.message === 'GAME_NOT_ACTIVE' ||
       ('code' in error && error.code === 'GAME_NOT_ACTIVE')
     );
+  }
+
+
+  async bindStartedGameSocket(
+    socket: Socket,
+    roomId: string,
+    gameId: string,
+    userId: number,
+  ): Promise<void> {
+    await this.enqueue(gameId, userId, async () => {
+      // Check whether M1 allows this player to receive game events.
+      const authorized = await this.gameService.canReceiveGameEvents(
+        gameId,
+        userId,
+      );
+
+      if (!authorized) {
+        return;
+      }
+
+      // Authorization is asynchronous, so the socket may have
+      // disconnected or left the room while we were waiting.
+      if (!socket.connected || !socket.rooms.has(roomId)) {
+        return;
+      }
+
+      this.presence.bindSocket(
+        gameId,
+        userId,
+        socket.id,
+      );
+    });
+  }
+
+  async reconnectFromRoom(
+    socket: Socket,
+    roomId: string,
+    userId: number,
+  ): Promise<void> {
+    if (!socket.connected || !socket.rooms.has(roomId)) {
+      return;
+    }
+
+    const game = await this.prisma.game.findUnique({
+      where: { roomId },
+      select: { id: true },
+    });
+
+    if (!game) {
+      // No game has started for this room.
+      return;
+    }
+
+    // The socket may have disconnected during the DB query.
+    if (!socket.connected || !socket.rooms.has(roomId)) {
+      return;
+    }
+
+    await this.reconnect(socket, game.id, userId);
   }
 }
