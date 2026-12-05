@@ -1,248 +1,435 @@
+_This project has been created as part of the 42 curriculum by ykebieb, mlakhal, aijadid, mabdelha, ayboudya._
+
 # ft_transcendence — Spy Game
 
-Current foundation of our `ft_transcendence` project.
+## Description
 
-## Stack
+Spy Game is a real-time multiplayer web-based social deduction game developed as part of the ft_transcendence project at 42.
 
-- React + Vite
-- NestJS
-- PostgreSQL
-- Prisma
-- Nginx
-- Docker Compose
+Players join rooms and participate in games of 3 to 8 players. One player is secretly assigned the Spy role, while the other players are Detectives.
 
----
+Detectives receive a secret word. The Spy must discover it without revealing their identity. Players submit clues, discuss, and vote to identify the Spy.
 
-## Start the Project
+The project combines multiplayer gameplay, user management, real-time communication, database management and containerized infrastructure.
 
-Create your environment file:
+## Team Information
+
+| Login | Role | Responsibilities |
+|---|---|---|
+| ykebieb | Developer — M1 | Game engine, gameplay rules and game lifecycle |
+| mlakhal | Product Owner — M2 | Authentication, user profiles and social features |
+| aijadid | Developer — M3 | Frontend, UI/UX and client integration |
+| mabdelha | Project Manager — M4 | Rooms, lobby, chat and project coordination |
+| ayboudya | Technical Lead — M5 | Architecture, database, DevOps and game WebSocket integration |
+
+## Project Management
+
+The project is divided into five interconnected modules:
+
+- M1 — Game Engine
+- M2 — Users and Authentication
+- M3 — Frontend
+- M4 — Rooms and Chat
+- M5 — Database, DevOps and Integration
+
+Development is organized into sprints with defined objectives, technical contracts and individual responsibilities.
+
+GitHub is used for version control, feature branches, pull requests and code reviews. Changes affecting multiple modules are coordinated between the responsible team members.
+
+Technical specifications and integration contracts are maintained in the `docs/` directory.
+
+## Technical Stack
+
+| Technology | Purpose |
+|---|---|
+| React | Component-based frontend |
+| Vite | Frontend development and build tooling |
+| TypeScript | Type safety across the application |
+| NestJS | Modular backend architecture |
+| PostgreSQL 17 | Relational database and data integrity |
+| Prisma | ORM, database schema and migrations |
+| Socket.IO | Real-time bidirectional communication |
+| Nginx | Reverse proxy and TLS termination |
+| Docker Compose | Container orchestration and consistent development environments |
+| Vitest | Automated backend testing |
+
+### Technical Choices
+
+React provides a component-based approach to building interactive interfaces.
+
+NestJS provides a modular backend architecture that allows team members to develop independent but interconnected features.
+
+PostgreSQL was selected for its relational model, transactions, foreign keys and database constraints.
+
+Prisma provides type-safe database access and version-controlled schema migrations.
+
+Socket.IO supports real-time gameplay, room events and chat without requiring clients to continuously request updates.
+
+Docker Compose provides an isolated and reproducible environment for all application services.
+
+## Instructions
+
+### Prerequisites
+
+- Git
+- Docker
+- Docker Compose v2
+- OpenSSL
+- A modern web browser
+
+Node.js 22 is used inside the application containers. Installing Node.js locally is not required when running the project entirely through Docker.
+
+### Environment Configuration
+
+From the project root:
 
 ```bash
 cp .env.example .env
 ```
 
-Then start everything:
+The environment file contains PostgreSQL configuration and the application origin.
 
-```bash
-docker compose up --build
+The default local application origin is:
+
+```text
+https://localhost:8443
 ```
 
-Or in background:
+### HTTPS Configuration
+
+Generate a local development certificate:
+
+```bash
+mkdir -p nginx/certs
+
+openssl req -x509 -nodes -days 365 \
+  -newkey rsa:2048 \
+  -keyout nginx/certs/dev.key \
+  -out nginx/certs/dev.crt \
+  -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost"
+```
+
+The certificate is self-signed and intended for local development. The browser may display a certificate warning.
+
+Private keys and environment files must not be committed to Git.
+
+### Start the Application
 
 ```bash
 docker compose up --build -d
 ```
 
-Check containers:
+Check the services:
 
 ```bash
 docker compose ps
 ```
 
-Expected:
+Open the application:
 
 ```text
-db        Up (healthy)
-backend   Up (healthy)
-frontend  Up
-nginx     Up
+https://localhost:8443
 ```
 
----
+HTTP requests on port 8080 are redirected to HTTPS.
+
+### Stop the Application
+
+```bash
+docker compose down
+```
+
+Database data is preserved in a persistent Docker volume.
 
 ## Architecture
 
 ```text
-Client
-  |
-  v
-Nginx :8080
-  |
-  +------------------+
-  |                  |
-  v                  v
-Frontend :5173   Backend :3000
-                      |
-                      v
-                   Prisma
-                      |
-                      v
-               PostgreSQL :5432
+                   Browser
+                       |
+                  HTTPS / WSS
+                       |
+                 Nginx :8443
+                  /         \
+                 /           \
+        React Frontend     NestJS Backend
+            :5173              :3000
+                                 |
+                              Prisma
+                                 |
+                          PostgreSQL :5432
+                                 |
+                          Persistent Volume
 ```
 
-Inside Docker, the backend connects to PostgreSQL using:
+Nginx routes frontend requests, REST API requests and Socket.IO connections to the appropriate services.
+
+Only Nginx publishes application ports to the host. PostgreSQL, NestJS and the frontend communicate through the internal Docker network.
+
+## Database Schema
+
+The database is managed through a shared Prisma schema located at:
 
 ```text
-db:5432
+backend/prisma/schema.prisma
 ```
 
----
+### Main Models
 
-## Prisma and Database
+| Model | Primary Key | Purpose |
+|---|---|---|
+| User | Integer | User accounts and profiles |
+| Session | Integer | Authentication sessions |
+| Friendship | Integer | Friend requests and relationships |
+| Room | UUID | Multiplayer rooms |
+| RoomPlayer | Room UUID + User ID | Room memberships |
+| Game | UUID | Game state and results |
+| GamePlayer | Integer | Roles, participation and connection status |
+| GameRound | Integer | Individual game rounds |
+| Clue | Integer | Player clues |
+| Vote | Integer | Player votes |
+| ChatMessage | Integer | Lobby and discussion messages |
 
-Prisma is used by the backend to communicate with PostgreSQL.
+### Main Relationships
 
-Prisma files are located in:
+- A user can have multiple authentication sessions.
+- A user can host multiple rooms.
+- A user can belong to only one room at a time.
+- A room contains multiple players and can have one game.
+- A game contains multiple players and rounds.
+- Each round contains clues and votes.
+- Chat messages belong to a room and an author.
+- Friendships connect two users.
 
-```text
-backend/prisma/
+Database integrity is enforced through primary keys, foreign keys, unique indexes and SQL constraints.
+
+### Prisma Migrations
+
+During the backend image build, Prisma Client is generated automatically.
+
+When the backend container starts, pending migrations are applied before NestJS starts.
+
+After modifying the shared database schema and creating a migration, rebuild the backend image:
+
+```bash
+docker compose up --build -d backend
 ```
 
-When the backend image is built:
+Check migration status:
 
-```text
-npm ci
-   ↓
-prisma generate
-   ↓
-npm run build
+```bash
+docker compose exec backend npx prisma migrate status
 ```
 
-When the backend container starts:
+Historical migrations must not be modified after they have been applied.
 
-```text
-prisma migrate deploy
-        ↓
-NestJS starts
+## Features List
+
+### Game Engine — M1
+
+- Spy and Detective role assignment.
+- Secret word management.
+- Game phases and timers.
+- Clue submission.
+- Discussion and voting.
+- Round resolution and player elimination.
+- Game completion and termination.
+
+### Users and Authentication — M2
+
+- User registration and login.
+- Secure password hashing.
+- Cookie-based session authentication.
+- User profiles.
+- Preset avatars.
+- Friendship database model and constraints.
+
+### Frontend — M3
+
+- Application interface and navigation.
+- Registration and login interfaces.
+- Room and lobby interfaces.
+- Integration with backend APIs and real-time events.
+
+### Rooms and Chat — M4
+
+- Public and private rooms.
+- Private invitation codes.
+- Room capacity between 3 and 8 players.
+- Room membership management.
+- Host transfer.
+- Game startup integration.
+- Real-time room events.
+- Lobby and discussion chat.
+
+### Database and DevOps — M5
+
+- Containerized application infrastructure.
+- HTTPS reverse proxy.
+- Socket.IO reverse proxy configuration.
+- Persistent PostgreSQL storage.
+- Shared database schema and migrations.
+- Automatic Prisma Client generation.
+- Automatic database migrations.
+- Application health and readiness checks.
+- Isolated backend test database.
+- Scheduled database backups.
+- Game WebSocket Gateway and authorized gameplay events.
+
+## Testing
+
+Backend tests use a separate PostgreSQL database named `transcendence_test`.
+
+With the application containers running:
+
+```bash
+./scripts/test-backend.sh
 ```
 
-This means database migrations are applied automatically before the backend starts.
+The script prepares the test database, applies migrations and executes the backend test suite.
 
-The migration system was also tested with a completely empty PostgreSQL database.
-
----
+Application data and test data are kept separate.
 
 ## Health Checks
 
-### Backend health
+Application health:
 
 ```bash
-curl http://localhost:3000/health
+curl -k https://localhost:8443/api/health
 ```
 
-Expected:
+Expected response:
 
 ```json
 {"status":"ok"}
 ```
 
-Through Nginx:
+Database readiness:
 
 ```bash
-curl http://localhost:8080/api/health
+curl -k https://localhost:8443/api/ready
 ```
 
-### Backend readiness
-
-```bash
-curl http://localhost:3000/ready
-```
-
-Expected:
+Expected response:
 
 ```json
 {"status":"ready","database":"connected"}
 ```
 
-Through Nginx:
+The readiness endpoint verifies that the backend can communicate with PostgreSQL.
 
-```bash
-curl http://localhost:8080/api/ready
-```
+Docker Compose waits for PostgreSQL to become healthy before starting the backend. Nginx waits for backend readiness.
 
-The `/ready` endpoint also checks that PostgreSQL can be reached through Prisma.
+## Database Backups
 
----
+PostgreSQL data persists in the `postgres_data` Docker volume.
 
-## Startup Order
+A dedicated backup service creates PostgreSQL dumps in the `backups/` directory.
 
-```text
-PostgreSQL starts
-        ↓
-Database becomes healthy
-        ↓
-Backend starts
-        ↓
-Prisma migrations run
-        ↓
-NestJS starts
-        ↓
-Backend becomes healthy
-        ↓
-Nginx starts
-```
+Backups are scheduled approximately every 24 hours, with automatic removal of old backup files.
 
----
+Manual database backup and restoration have also been tested.
 
-## Database Volume
+Backup files are not committed to Git.
 
-PostgreSQL data is stored in a Docker volume.
+## Selected Modules
 
-Stop containers without deleting data:
+The following modules form the current project scope.
 
-```bash
-docker compose down
-```
+| Module | Type | Points | Contributors |
+|---|---|---:|---|
+| Frontend and backend frameworks | Major | 2 | M1–M5 |
+| Real-time features | Major | 2 | M1, M3, M4, M5 |
+| User interaction | Major | 2 | M2, M3, M4 |
+| Standard user management | Major | 2 | M2, M3, M5 |
+| Web-based multiplayer game | Major | 2 | M1, M3, M4 |
+| Remote players | Major | 2 | M1, M3, M4, M5 |
+| Multiplayer game with more than two players | Major | 2 | M1, M3, M4 |
+| ORM | Minor | 1 | M5 |
+| DevOps — health monitoring and backups | Minor | 1 | M5 |
+| **Total target** | | **16** | |
 
-Delete containers and database data:
+### Module Justification
 
-```bash
-docker compose down -v
-```
+The frontend and backend frameworks provide the foundation for a structured web application.
 
-Be careful: `-v` deletes the PostgreSQL volume.
+Real-time communication is required for synchronized rooms, chat and multiplayer gameplay.
 
----
+User management and interaction allow players to authenticate, manage profiles and interact with other users.
 
-## Useful Commands
+The multiplayer modules represent the central gameplay objective of Spy Game, supporting remote participants and rooms of 3 to 8 players.
 
-Start:
+Prisma provides structured database access and migration management.
 
-```bash
-docker compose up --build
-```
+Health monitoring and database backups improve application reliability and data recovery.
 
-Check status:
+The point total represents the selected target, not a claim that every module has completed final validation.
 
-```bash
-docker compose ps
-```
+## Individual Contributions
 
-Backend logs:
+### ykebieb — M1
 
-```bash
-docker compose logs -f backend
-```
+- Designed and implemented the game engine.
+- Defined gameplay rules and state transitions.
+- Implemented game phases, timers, clues, votes and round resolution.
+- Defined gameplay event contracts and integration with other modules.
 
-Database logs:
+### mlakhal — M2
 
-```bash
-docker compose logs -f db
-```
+- Implemented authentication and session management.
+- Implemented password hashing and user validation.
+- Worked on user profiles, avatars and social features.
+- Implemented authentication tests and security checks.
 
-Stop:
+### aijadid — M3
 
-```bash
-docker compose down
-```
+- Developed the frontend architecture and user interfaces.
+- Implemented navigation, authentication and room interfaces.
+- Integrated frontend functionality with backend APIs and real-time communication.
 
----
+### mabdelha — M4
 
-## Current Progress
+- Implemented room creation and membership management.
+- Developed room invitation, host transfer and game startup functionality.
+- Implemented room events and chat.
+- Coordinated room and game engine integration.
 
-Completed and tested:
+### ayboudya — M5
 
-- Docker Compose setup
-- React frontend container
-- NestJS backend container
-- PostgreSQL container
-- Nginx reverse proxy
-- PostgreSQL persistent volume
-- Prisma connection to PostgreSQL
-- Automatic Prisma Client generation
-- Automatic database migrations
-- PostgreSQL healthcheck
-- Backend health endpoint
-- Backend readiness endpoint
-- Backend Docker healthcheck
-- Nginx waits for backend health
+- Defined the shared technical architecture.
+- Implemented Docker Compose infrastructure and service networking.
+- Configured Nginx, HTTPS and WebSocket proxying.
+- Managed PostgreSQL, Prisma schemas and database migrations.
+- Implemented health checks and database backup infrastructure.
+- Standardized the isolated backend testing environment.
+- Implemented the Game WebSocket Gateway.
+- Developed game socket presence and reconnection handling, currently awaiting integration review.
+
+## Current Development Status
+
+The project is under active development.
+
+Remaining work includes final integration, reconnection review, security verification, DevOps validation and completion of the selected module requirements.
+
+## Resources
+
+- [React Documentation](https://react.dev/)
+- [NestJS Documentation](https://docs.nestjs.com/)
+- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
+- [Prisma Documentation](https://www.prisma.io/docs/)
+- [Socket.IO Documentation](https://socket.io/docs/v4/)
+- [Docker Documentation](https://docs.docker.com/)
+- [Nginx Documentation](https://nginx.org/en/docs/)
+- [Vitest Documentation](https://vitest.dev/)
+
+### AI Usage
+
+AI tools were used to assist with:
+
+- Technical research and understanding concepts.
+- Architecture and database design.
+- Test development and troubleshooting.
+- Technical documentation.
+
+AI-assisted implementations were reviewed and tested by team members.
+Each member is responsible for understanding and explaining their contributions.
