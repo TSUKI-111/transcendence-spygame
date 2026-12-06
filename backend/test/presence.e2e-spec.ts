@@ -19,6 +19,8 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RoomGateway } from '../src/rooms/room.gateway.js';
 import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
 import { RoomsService } from '../src/rooms/rooms.service.js';
+import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
+import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -67,6 +69,15 @@ describe('Presence — confidentialité et sessions multiples', () => {
       providers: [
         RoomGateway,
         RoomEventsPublisher,
+        SocketServerRef,
+        {
+          provide: GamePresenceLifecycleService,
+          useValue: {
+            reconnectFromRoom: vi.fn(),
+            reconnect: vi.fn(),
+            disconnect: vi.fn(),
+          },
+        },
         {
           provide: RoomsService,
           useValue: {
