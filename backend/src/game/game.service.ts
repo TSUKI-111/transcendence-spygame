@@ -1127,7 +1127,7 @@ export class GameService
 		}
 
 		// Make the change in a database transaction
-		const result = await this.prisma.$transaction(
+		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(
 			async tx =>
 			{
 
@@ -1188,8 +1188,8 @@ export class GameService
 					throw new Error("PLAYER_NOT_ACTIVE");
 				}
 
-				// The round is closing. Don't apply a late connection update to an expired voting round
-				if (game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
+				// Prevent active players from reconnecting after the voting deadline
+				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
 				{
 					throw new Error("ROUND_CLOSING");
 				}
@@ -1232,7 +1232,7 @@ export class GameService
 			{
 				isolationLevel: "Serializable",
 			}
-		);
+		));
 
 		// Publish only AFTER the transaction commits
 		if (result.changed)
