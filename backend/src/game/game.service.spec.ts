@@ -1954,21 +1954,57 @@ it('ignores repeated leave requests after termination', async () => {
   expect(eventsMock.publish)
     .not.toHaveBeenCalled();
 });
-it('rejects leaving by an eliminated player', async () => {
-  const players = players3.map(player =>
-    player.id === 12
-      ? {
-          ...player,
-          participationStatus: 'ELIMINATED',
-        }
-      : player
-  );
-  const { gameId } = mockLeaveDatabase(players);
-  await expect(
-    service.leaveGame(gameId, 2),
-  ).rejects.toThrow('PLAYER_NOT_ACTIVE');
-  expect(eventsMock.publish).not.toHaveBeenCalled();
+
+it('allows an eliminated spectator to leave without affecting the game', async () => {
+  const players = [
+    ...players3,
+    {
+      id: 14,
+      userId: 4,
+      role: 'DETECTIVE',
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'CONNECTED',
+    },
+  ];
+
+  const { gameId, roomId } = mockLeaveDatabase(players);
+
+  const result = await service.leaveGame(gameId, 4);
+
+  expect(result).toEqual({
+    gameId,
+    roomId,
+    departedUserId: 4,
+    changed: true,
+    finalResult: null,
+  });
+
+  expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: 14,
+      gameId,
+      participationStatus: 'ELIMINATED',
+    },
+    data: {
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+
+  expect(eventsMock.publish).toHaveBeenCalledWith({
+    name: 'game.player_updated',
+    roomId,
+    payload: {
+      gameId,
+      userId: 4,
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(eventsMock.publish).toHaveBeenCalledTimes(1);
 });
+
 it('rejects a user outside the game', async () => {
   const { gameId } = mockLeaveDatabase();
   await expect(

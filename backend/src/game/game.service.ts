@@ -1293,7 +1293,7 @@ export class GameService
 				throw new Error("GAME_NOT_ACTIVE");
 			}
 
-			if (player.participationStatus !== "ACTIVE")
+			if (player.participationStatus !== "ACTIVE" && player.participationStatus !== "ELIMINATED")
 			{
 				throw new Error("PLAYER_NOT_ACTIVE");
 			}
@@ -1305,7 +1305,7 @@ export class GameService
 				{
 					id: player.id,
 					gameId,
-					participationStatus: "ACTIVE",
+					participationStatus: player.participationStatus,
 				},
 				data:
 				{
@@ -1316,6 +1316,18 @@ export class GameService
 			if (updatedPlayer.count !== 1)
 			{
 				throw new Error("PLAYER_STATE_CHANGED");
+			}
+
+			// An eliminated spectator leaving does not affect gameplay
+			if (player.participationStatus === "ELIMINATED")
+			{
+				return {
+					gameId,
+					roomId: game.roomId,
+					departedUserId: userId,
+					changed: true,
+					finalResult: null,
+				};
 			}
 
 			// Count the players remaining after departure. Temporarily disconnected players are still ACTIVE until round resolution
