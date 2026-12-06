@@ -115,32 +115,32 @@ export default function LobbyPage() {
     fetchData();
   }, [roomId]);
 
-  function Slot({ player }: { player: RoomPlayer | null }) {
-    if (player === null) {
-      return (
-        <div className="flex w-24 flex-col items-center gap-1">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400">
-            +
-          </div>
-          <p className="text-xs text-slate-400">waiting</p>
-        </div>
-      );
-    }
+function Slot({ player }: { player: RoomPlayer | null }) {
+  if (player === null) {
     return (
-      <div className="flex w-24 flex-col items-center gap-1">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-slate-600 text-slate-400">
-          <img
-            src={avatarSrc(player.avatarId)}
-            className="h-20 w-20 rounded-full object-cover"
-          />
+      <div className="flex flex-col items-center gap-1">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400 xl:h-32 xl:w-32">
+          +
         </div>
-        <p className="text-sm font-semibold">{player.displayName}</p>
-        <p className="text-xs text-lime-300">
-          {player.id === room?.host.id ? "host" : ""}
-        </p>
+        <p className="text-xs text-slate-400">waiting</p>
       </div>
     );
   }
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <img
+        src={avatarSrc(player.avatarId)}
+        className={`h-20 w-20 rounded-full object-cover ring-2 xl:h-32 xl:w-32 ${
+          player.id === room?.host.id ? "ring-lime-300" : "ring-violet-500"
+        }`}
+      />
+      <p className="text-sm font-semibold">{player.displayName}</p>
+      <p className="text-xs text-lime-300">
+        {player.id === room?.host.id ? "host" : ""}
+      </p>
+    </div>
+  );
+}
 
   const emptySlots = room ? room.maxPlayers - room.players.length : 0;
 

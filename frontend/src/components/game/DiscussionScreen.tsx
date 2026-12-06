@@ -1,5 +1,5 @@
 
-import ava from "../../assets/vite.svg";
+import ava from "../../assets/icons/timer.png";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
 import { avatarSrc } from "../../avatars";
 import { ChatBox } from "../ChatBox";
@@ -27,9 +27,9 @@ export default function DiscussionScreen({ players, clues, secondsLeft, totalSec
           id="timer"
           className="flex flex-col items-center gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-6"
         >
-          <div className="flex items-center gap-2 text-sm text-slate-300">
+          <div className="flex items-center gap-2 text-sm text-violet-500">
             <img src={ava} className="h-6 w-6" />
-            <p>Discussion - {totalSeconds} s</p>
+            <p className="text-xl font-semibold ">Discussion - {totalSeconds} s</p>
           </div>
           <p className="text-center font-mono text-5xl font-bold">{display}</p>
           <div className="h-2 w-full max-w-md rounded-full bg-slate-700">
@@ -42,11 +42,11 @@ export default function DiscussionScreen({ players, clues, secondsLeft, totalSec
           {players.map((player) => (
             <div
               key={player.id}
-              className="flex w-28 flex-col items-center gap-3 rounded-xl bg-slate-800 p-3"
+              className="flex w-50 h-55 flex-col items-center gap-3 rounded-xl border border-violet-500 bg-slate-800/30 p-3"
             >
               <p className="text-sm">{player.displayName}</p>
-              <img src={avatarSrc(player.avatarId)} className="h-16 w-16 rounded-full object-cover ring-2 ring-violet-500" />
-              <p className="w-full truncate rounded-md bg-slate-900 px-2 py-1 text-center text-sm">
+              <img src={avatarSrc(player.avatarId)} className="h-30 w-30 rounded-full object-cover ring-2 ring-violet-500" />
+              <p className="w-full  truncate text-purple-500 rounded-md bg-slate-900 px-2 py-1 text-center text-m font-semibold">
                 {clues.find((clue) => clue.userId === player.id)?.clue ?? "—"}
               </p>
             </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import ava from "../../assets/vite.svg";
+import ava from "../../assets/icons/timer.png";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
 import { avatarSrc } from "../../avatars";
 import { ChatBox } from "../ChatBox";
@@ -45,9 +45,9 @@ export default function VoteScreen({ players, clues, meId, secondsLeft, totalSec
           id="timer"
           className="flex flex-col items-center gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-6"
         >
-          <div className="flex items-center gap-2 text-sm text-slate-300">
+          <div className="flex items-center gap-2 text-sm text-violet-500">
             <img src={ava} className="h-6 w-6" />
-            <p>Vote - {totalSeconds} s</p>
+            <p  className="text-xl font-semibold ">Vote - {totalSeconds} s</p>
           </div>
           <p className="text-center font-mono text-5xl font-bold">{display}</p>
           <div className="h-2 w-full max-w-md rounded-full bg-slate-700">
@@ -69,8 +69,8 @@ export default function VoteScreen({ players, clues, meId, secondsLeft, totalSec
               key={player.id}
               onClick={() => handleSelect(player)}
               disabled={!canVote || !!player.out}
-              className={`flex w-28 flex-col items-center gap-3 rounded-xl p-3 disabled:cursor-not-allowed ${
-                player.id === selectedId ? "bg-violet-500/20 ring-2 ring-violet-500" : "bg-slate-900/60"
+              className={`flex w-50 h-55 flex-col hover:bg-violet-400/20 items-center gap-3 border border-violet-500 rounded-xl p-3 disabled:cursor-not-allowed ${
+                player.id === selectedId ? "bg-violet-500/20 ring-2 ring-violet-500" : "bg-slate-800/30"
               } ${player.out ? "opacity-40" : ""}`}
             >
               <p className="text-sm">
@@ -79,11 +79,11 @@ export default function VoteScreen({ players, clues, meId, secondsLeft, totalSec
               </p>
               <img
                 src={avatarSrc(player.avatarId)}
-                className={`h-16 w-16 rounded-full bg-slate-400 object-cover ring-2 ${
+                className={`h-30 w-30 rounded-full bg-slate-400 object-cover ring-2 ${
                   player.id === selectedId ? "ring-violet-500" : "ring-slate-600"
                 }`}
               />
-              <p className="w-full truncate rounded-md bg-slate-900 px-2 py-1 text-center text-sm">
+              <p className="w-full truncate rounded-md bg-slate-900 px-2 py-1 text-center font-semibold text-purple-500 text-m">
                 {clues.find((c) => c.userId === player.id)?.clue ?? "—"}
               </p>
               {player.offline && <span className="text-xs text-red-400">offline</span>}
@@ -96,7 +96,7 @@ export default function VoteScreen({ players, clues, meId, secondsLeft, totalSec
             type="button"
             onClick={handleSubmit}
             disabled={!canVote || selectedId === null}
-            className="h-12 rounded-xl bg-violet-500 px-8 font-semibold disabled:opacity-40"
+            className="h-12 rounded-xl bg-violet-500 px-8 hover:bg-red-500 font-semibold disabled:opacity-40"
           >
             {submitted ? "Vote sent" : "Submit choice"}
           </button>
