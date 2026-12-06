@@ -394,6 +394,45 @@ export class GameService
 		return (player.participationStatus === "ACTIVE" || player.participationStatus === "ELIMINATED");
 	}
 
+	async getGamePresenceParticipantIds(gameId: string): Promise<number[]>
+	{
+		const game = await this.prisma.game.findUnique(
+		{
+			where:
+			{
+				id: gameId,
+			},
+			select:
+			{
+				phase: true,
+				players: {
+					where:
+					{
+						participationStatus:
+						{
+							in: ["ACTIVE", "ELIMINATED"]
+						},
+					},
+					select: 
+					{
+						userId: true,
+					},
+				},
+			},
+		});
+
+		if (!game)
+		{
+			throw new Error("GAME_NOT_FOUND");
+		}
+
+		if (game.phase === "FINISHED" || game.phase === "TERMINATED")
+		{
+			return [];
+		}
+		return game.players.map(player => player.userId);
+	}
+
 	async submitClue(gameId: string, userId: number, clue: string, nowMs?: number): Promise<AcceptedClue>
 	{
 		// Validate the clue before starting a transaction

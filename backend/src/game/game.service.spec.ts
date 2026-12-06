@@ -724,6 +724,69 @@ describe('GameService', () => {
 
 
   describe('canReceiveGameEvents', () => {
+
+    describe('getGamePresenceParticipantIds', () => {
+      it('returns eligible participant IDs for an active game', async () => {
+        const gameId = randomUUID();
+      
+        prismaMock.game.findUnique.mockResolvedValueOnce({
+          phase: 'DISCUSSION',
+          players: [
+            { userId: 1 },
+            { userId: 2 },
+            { userId: 3 },
+          ],
+        });
+      
+        const result =
+          await service.getGamePresenceParticipantIds(gameId);
+      
+        expect(result).toEqual([1, 2, 3]);
+      
+        expect(prismaMock.game.findUnique).toHaveBeenCalledWith({
+          where: {
+            id: gameId,
+          },
+          select: {
+            phase: true,
+            players: {
+              where: {
+                participationStatus: {
+                  in: ['ACTIVE', 'ELIMINATED'],
+                },
+              },
+              select: {
+                userId: true,
+              },
+            },
+          },
+        });
+      });
+    
+      it.each(['FINISHED', 'TERMINATED'])(
+        'returns an empty list for a %s game',
+        async (phase) => {
+          prismaMock.game.findUnique.mockResolvedValueOnce({
+            phase,
+            players: [{ userId: 1 }],
+          });
+        
+          const result =
+            await service.getGamePresenceParticipantIds(randomUUID());
+        
+          expect(result).toEqual([]);
+        },
+      );
+    
+      it('rejects an unknown game', async () => {
+        prismaMock.game.findUnique.mockResolvedValueOnce(null);
+      
+        await expect(
+          service.getGamePresenceParticipantIds(randomUUID()),
+        ).rejects.toThrow('GAME_NOT_FOUND');
+      });
+    });
+
     it.each([
       { status: 'ACTIVE', expected: true },
       { status: 'ELIMINATED', expected: true },
