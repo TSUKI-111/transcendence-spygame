@@ -7,10 +7,7 @@ import ResultScreen from "../components/game/ResultScreen";
 import { useAuth } from "../context/AuthContext";
 import { useCountdown } from "../hooks/useCountdown";
 import { avatarSrc } from "../avatars";
-import type {
-  ServerPhase,
-  GamePlayerView,
-} from "../types/game";
+import type { ServerPhase, GamePlayerView, Room } from "../types/game";
 import { useGame } from "../hooks/useGame";
 import { useEffect, useState } from "react";
 
@@ -29,28 +26,30 @@ export default function GamePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-const {
-  clues,
-  players,
-  phaseEvent,
-  outStatus,
-  offline,
-  lastRound,
-  clueError,
-  myState,
-  finalResult,
-  submitClue,
-  submitVote,
-} = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
+  const {
+    clues,
+    players,
+    phaseEvent,
+    outStatus,
+    offline,
+    lastRound,
+    clueError,
+    myState,
+    finalResult,
+    submitClue,
+    submitVote,
+  } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
 
-const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
+  const [room, setRoom] = useState<Room | null>(null);
 
-const [roleSeen, setRoleSeen] = useState(false);
+  const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
 
-useEffect(() => {
-  const id = setTimeout(() => setRoleSeen(true), 10000);
-  return () => clearTimeout(id);
-}, []);
+  const [roleSeen, setRoleSeen] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setRoleSeen(true), 10000);
+    return () => clearTimeout(id);
+  }, []);
 
   async function leaveAfterGame() {
     try {
@@ -64,12 +63,27 @@ useEffect(() => {
 
   if (!roomId || !gameId) return <p>Invalid game link</p>;
 
+  useEffect(() => {
+    if (!roomId) return;
+    fetch(`/api/rooms/${roomId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Room | null) => {
+        if (data) setRoom(data);
+      })
+      .catch(() => {});
+  }, [roomId]);
+
   const phase: Phase = finalResult
-  ? "RESULT"
-  : !roleSeen || !phaseEvent
-    ? "ROLE"
-    : phaseEvent.phase;
-  const currentStep = phases.indexOf(phase);
+    ? "RESULT"
+    : !roleSeen || !phaseEvent
+      ? "ROLE"
+      : phaseEvent.phase;
+
+  const forcedPhase = import.meta.env.DEV
+    ? (new URLSearchParams(location.search).get("phase") as Phase | null)
+    : null;
+  const shownPhase = forcedPhase ?? phase;
+  const currentStep = phases.indexOf(shownPhase);
 
   const roundClues = clues.filter(
     (c) => c.roundNumber === phaseEvent?.roundNumber,
@@ -89,25 +103,19 @@ useEffect(() => {
         ? "Tie: nobody eliminated"
         : "No votes: nobody eliminated";
 
-        if(!user) return (<div> loading failed .... </div>)
+  if (!user) return <div> loading failed .... </div>;
   return (
     <main className="p-6">
       <div className="flex justify-between" id="game header">
         <div className="flex items-center gap-6">
-          <h1> {user?.displayName}'s lobby </h1>
-          {myState && (
-            <span
-              className={
-                myState.role === "SPY" ? "text-red-400" : "text-lime-300"
-              }
-            >
-              {myState.role === "SPY"
-                ? "You are the Spy"
-                : `Detective · word: ${myState.secretWord}`}
-            </span>
-          )}
-          <p>round {phaseEvent?.roundNumber ?? 1}</p>
-          <p>{secondsLeft}s</p>
+          <h1>
+            {" "}
+            <span className="font-bold text-xl text-violet-500">
+              {" "}
+              {room?.host.displayName}
+            </span>{" "}
+            's lobby{" "}
+          </h1>
         </div>
         <div className="flex flex-1 max-w-xl mx-4">
           {steps.map((step, i) => (
@@ -131,23 +139,44 @@ useEffect(() => {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <img src={avatarSrc(user?.avatarId)} className="h-8 w-8 rounded-full object-cover" />
+          <img
+            src={avatarSrc(user?.avatarId)}
+            className="h-8 w-8 rounded-full object-cover"
+          />
           <span>{user?.displayName}</span>
         </div>
       </div>
-
+      {/* <div className="flex gap-2"></div> */}
+      {myState && shownPhase !== "ROLE" && (
+        <div
+          className={
+            "mx-auto mt-4 flex w-fit items-center gap-2 rounded-2xl border-2 px-6 py-2 text-lg font-semibold " +
+            (myState.role === "SPY"
+              ? "border-violet-500/60 bg-linear-to-b from-indigo-950 to-slate-900 text-violet-400"
+              : "border-lime-400/60 bg-linear-to-b from-lime-900/40 to-slate-900 text-lime-300")
+          }
+        >
+          {myState.role === "SPY"
+            ? "You are the Spy"
+            : `Detective · word: ${myState.secretWord}`}
+        </div>
+      )}
+      {shownPhase !== "ROLE" && (
+        <p className="mt-2 text-center  text-slate-300">round {phaseEvent?.roundNumber ?? 1}</p>
+      )}
       {lastRoundText && (
         <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
       )}
 
-      {phase === "ROLE" && (<RoleScreen
-        players={gamePlayers}
-        meId={user?.id ?? null}
-        role={myState?.role ?? null}
-        secretWord={myState?.secretWord ?? null}
-
-      />)}
-      {phase === "CLUE_SUBMISSION" && (
+      {shownPhase === "ROLE" && (
+        <RoleScreen
+          players={gamePlayers}
+          meId={user?.id ?? null}
+          role={myState?.role ?? null}
+          secretWord={myState?.secretWord ?? null}
+        />
+      )}
+      {shownPhase === "CLUE_SUBMISSION" && (
         <ClueScreen
           players={gamePlayers}
           clues={roundClues}
@@ -158,7 +187,7 @@ useEffect(() => {
           onSubmitClue={submitClue}
         />
       )}
-      {phase === "DISCUSSION" && (
+      {shownPhase === "DISCUSSION" && (
         <DiscussionScreen
           players={gamePlayers}
           clues={roundClues}
@@ -168,7 +197,7 @@ useEffect(() => {
           meId={user.id}
         />
       )}
-      {phase === "VOTING" && (
+      {shownPhase === "VOTING" && (
         <VoteScreen
           players={gamePlayers}
           clues={roundClues}
@@ -179,7 +208,7 @@ useEffect(() => {
           roomId={roomId}
         />
       )}
-      {phase === "RESULT" && finalResult && (
+      {shownPhase === "RESULT" && finalResult && (
         <ResultScreen
           result={finalResult}
           players={gamePlayers}
@@ -187,11 +216,11 @@ useEffect(() => {
           onLeave={leaveAfterGame}
         />
       )}
-      {phase !== "RESULT" && (
+      {shownPhase !== "RESULT" && (
         <button
           type="button"
           onClick={leaveAfterGame}
-          className="rounded-lg border border-red-500/50 px-3 text-sm text-red-400"
+          className="rounded-lg border border-red-500/50 px-3 mt-20 text-sm text-red-400"
         >
           Leave game
         </button>

@@ -1,4 +1,7 @@
 import type { ClientGameResult, GamePlayerView } from "../../types/game";
+import end_img from "../../assets/match-ended.png";
+import spywin_img from "../../assets/spywin.png";
+import detective_vic from "../../assets/detectives-victory.png";
 
 type Props = {
   result: ClientGameResult;
@@ -12,8 +15,15 @@ export default function ResultScreen({ result, players, myRole, onLeave }: Props
   const spy = rev ? players.find((p) => p.id === rev.spyUserId) : undefined;
   const mySide = myRole === "SPY" ? "SPY" : "DETECTIVES";
 
+  const bg =
+    result.status === "TERMINATED"
+      ? end_img
+      : result.winner === "SPY"
+        ? spywin_img
+        : detective_vic;
+
   return (
-    <div className="flex flex-col items-center gap-6 p-10 text-white">
+    <div className="flex flex-col mx-auto min-h-[70vh] w-[50vh] xl:w-full xl:h-screen items-center gap-6 p-10 justify-center bg-cover bg-center text-white" style={{ backgroundImage: `url(${bg})` }}>
       {result.status === "FINISHED" ? (
         <>
           <h1 className="text-4xl font-bold">
