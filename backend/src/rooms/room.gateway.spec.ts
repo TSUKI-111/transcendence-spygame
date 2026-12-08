@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, Logger } from '@nestjs/common';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { RoomGateway } from './room.gateway.js';
@@ -16,10 +16,12 @@ describe('RoomGateway', () => {
 
   let verifyPlayerMembership: ReturnType<typeof vi.fn>;
   let authenticate: ReturnType<typeof vi.fn>;
+  let fetchSockets: ReturnType<typeof vi.fn>;
 
   let mockServer: {
     use: ReturnType<typeof vi.fn>;
     to: ReturnType<typeof vi.fn>;
+    in: ReturnType<typeof vi.fn>;
     emit: ReturnType<typeof vi.fn>;
   };
   let reconnectFromRoom: ReturnType<typeof vi.fn>;
@@ -29,10 +31,12 @@ describe('RoomGateway', () => {
 
     verifyPlayerMembership = vi.fn().mockResolvedValue(undefined);
     authenticate = vi.fn().mockResolvedValue(undefined);
+    fetchSockets = vi.fn().mockResolvedValue([]);
 
     mockServer = {
       use: vi.fn(),
       to: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnValue({ fetchSockets }),
       emit: vi.fn(),
     };
 
@@ -150,6 +154,7 @@ gateway.afterInit(mockServer as unknown as Server);
         id: 42,
         username: 'player42',
         displayName: 'Player 42',
+        avatarId: null,
       },
     };
 
@@ -169,6 +174,95 @@ gateway.afterInit(mockServer as unknown as Server);
 
     expect(mockServer.to).toHaveBeenCalledWith('room-123');
     expect(mockServer.emit).toHaveBeenCalledWith('room.player_left', payload);
+  });
+
+  it('should remove all of the departing player sockets from only that room after broadcasting', async () => {
+    const roomId = 'room-123';
+    const eventOrder: string[] = [];
+
+    function socketFor(userId: number, otherRoomId: string) {
+      const rooms = new Set([roomId, otherRoomId]);
+      return {
+        data: { user: { id: userId } },
+        rooms,
+        connected: true,
+        disconnect: vi.fn(),
+        leave: vi.fn(async (leftRoomId: string) => {
+          eventOrder.push(`leave:${userId}`);
+          rooms.delete(leftRoomId);
+        }),
+      };
+    }
+
+    const departingSocketOne = socketFor(42, 'other-room-one');
+    const departingSocketTwo = socketFor(42, 'other-room-two');
+    const otherPlayerSocket = socketFor(99, 'other-player-room');
+
+    fetchSockets.mockImplementation(async () => {
+      eventOrder.push('fetch');
+      return [departingSocketOne, departingSocketTwo, otherPlayerSocket];
+    });
+    mockServer.emit.mockImplementation(() => {
+      eventOrder.push('broadcast');
+    });
+
+    publisher.publishPlayerLeft({ roomId, playerId: 42 });
+
+    await vi.waitFor(() => {
+      expect(departingSocketOne.leave).toHaveBeenCalledWith(roomId);
+      expect(departingSocketTwo.leave).toHaveBeenCalledWith(roomId);
+    });
+
+    expect(mockServer.to).toHaveBeenCalledWith(roomId);
+    expect(mockServer.emit).toHaveBeenCalledWith('room.player_left', {
+      roomId,
+      playerId: 42,
+    });
+    expect(mockServer.in).toHaveBeenCalledWith(roomId);
+    expect(fetchSockets).toHaveBeenCalledTimes(1);
+    expect(eventOrder.indexOf('broadcast')).toBeLessThan(
+      eventOrder.indexOf('fetch'),
+    );
+    expect(eventOrder.indexOf('fetch')).toBeLessThan(
+      eventOrder.indexOf('leave:42'),
+    );
+
+    for (const socket of [departingSocketOne, departingSocketTwo]) {
+      expect(socket.rooms.has(roomId)).toBe(false);
+      expect(socket.rooms.size).toBe(1);
+      expect(socket.connected).toBe(true);
+      expect(socket.disconnect).not.toHaveBeenCalled();
+    }
+
+    expect(otherPlayerSocket.rooms.has(roomId)).toBe(true);
+    expect(otherPlayerSocket.leave).not.toHaveBeenCalled();
+    expect(otherPlayerSocket.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('should log socket lookup failures without losing the departure broadcast', async () => {
+    const loggerError = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const roomId = 'room-123';
+    fetchSockets.mockRejectedValueOnce(new Error('Socket lookup failed'));
+
+    try {
+      publisher.publishPlayerLeft({ roomId, playerId: 42 });
+
+      await vi.waitFor(() => {
+        expect(loggerError).toHaveBeenCalledWith(
+          'Failed to remove departed player sockets from room',
+          expect.stringContaining('Socket lookup failed'),
+        );
+      });
+
+      expect(mockServer.emit).toHaveBeenCalledWith('room.player_left', {
+        roomId,
+        playerId: 42,
+      });
+    } finally {
+      loggerError.mockRestore();
+    }
   });
 
   it('should emit room.host_changed to the correct room', () => {
