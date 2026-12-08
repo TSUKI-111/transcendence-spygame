@@ -7,11 +7,19 @@ import { TermsContent } from "../components/TermsAndCond";
 import { PrivacyContent } from "../components/TermsAndCond";
 import { useState } from "react";
 import { Modal } from "../components/Modal";
+import { useAuth } from "../context/AuthContext";
 
 import { HowToPlay } from "../components/Howtoplay";
 
 export default function HomePage() {
   const navigate = useNavigate();
+
+   const { user } = useAuth();
+
+  if (user) {
+    return navigate("/play");
+  }
+
 
   const [openModal, setOpenModal] = useState<
     "how" | "terms" | "privacy" | null

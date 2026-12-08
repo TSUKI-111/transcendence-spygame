@@ -68,44 +68,36 @@ export default function RoomsPage() {
 
   return (
     <main
-      className="min-h-screen flex flex-col bg-cover bg-center bg-no-repeat text-white "
+      className="min-h-screen flex flex-col bg-cover bg-center bg-no-repeat text-white px-4 py-8 sm:px-6"
       style={{ backgroundImage: `url(${img})` }}
     >
-
-
-      {/* TITLEE  */}
-
-
-      <h1 className="text-5xl font-extrabold">
+      <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center">
         Create or Join a room
       </h1>
-      <p className=" bg-clip-text text-md font-extrabold">
+
+      <p className="mt-2 text-center text-sm sm:text-md font-extrabold">
         Gather your teammates. Only one of you will be a spy !
       </p>
-      <div className="flex mx-auto w-full max-w-5xl p-8 flex-col gap-6 xl:flex-row px-8 py-8">
-
-
+<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-0 py-8">
         {/* forms */}
 
-        <div className="flex w-full max-w-5xl flex-col items-center xl:mt-40 gap-8 xl:flex-row ">
-
-
+        <div className="flex w-full flex-col items-center gap-8 xl:mt-40 xl:flex-row">
           {/* create form */}
           <form
             onSubmit={handleCreate}
-            className="flex  w-[50vh] xl:w-[50vh] flex-col  gap-4 rounded-2xl border  border-violet-500/50 bg-linear-to-r mb-6 from-indigo-950 to-slate-900/90 p-8"
+            className="mb-6 flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-r from-indigo-950 to-slate-900/90 p-5 sm:p-8"
           >
             <div className="flex items-center gap-4">
-              <img className="h-30 w-30" src={friendsimg} />
+              <img className="h-20 w-20 shrink-0 sm:h-30 sm:w-30" src={friendsimg} />
               <div className="">
-                <h1 className="text-3xl font-extrabold">create room</h1>
+                <h1 className="text-2xl sm:text-3xl font-extrabold">create room</h1>
                 <h2 className="flex text-sm text-slate-300">
                   {" "}
                   share the code with your friends
                 </h2>
               </div>
             </div>
-            <div className="flex gap-4">
+            <div className="flex flex-col gap-4 sm:flex-row">
               <div className="flex flex-1 flex-col gap-1 min-w-0">
                 <label className="text-sm text-slate-300">Room Name</label>
                 <input
@@ -118,7 +110,7 @@ export default function RoomsPage() {
               <select
                 value={players}
                 onChange={(e) => setPlayers(Number(e.target.value))}
-                className="h-11 self-end rounded-lg border border-slate-700 bg-slate-900 px-3"
+                className="h-11 w-full self-end rounded-lg border border-slate-700 bg-slate-900 px-3 sm:w-auto"
               >
                 {Array.from({ length: 6 }, (_, i) => (
                   <option className="bg-slate-800" key={i + 1} value={i + 3}>
@@ -153,12 +145,12 @@ export default function RoomsPage() {
 
           <form
             onSubmit={handleJoin}
-            className="flex w-full xl:w-1/2 flex-col gap-4 rounded-2xl border border-lime-400/60 bg-radial from-[#294029] to-[#1e3026]/90 p-8"
+            className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-lime-400/60 bg-radial from-[#294029] to-[#1e3026]/90 p-5 sm:p-8"
           >
             <div className="flex items-center gap-4">
-              <img src={join_icon} className="h-30 w-30" />
+              <img src={join_icon} className="h-20 w-20 shrink-0 sm:h-30 sm:w-30" />
               <div className="-col">
-                <h1 className="flex  text-3xl font-bold">Join room</h1>
+                <h1 className="flex text-2xl font-bold sm:text-3xl">Join room</h1>
                 <h2 className="flex justify-center text-sm text-slate-300">
                   enter the code to join a room
                 </h2>
