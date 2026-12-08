@@ -3,7 +3,6 @@ import type { SubmitEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import img from "../assets/headquart.webp";
 import friendsimg from "../assets/icons/friends.png";
-import create_icon from "../assets/icons/create_room_icon.png";
 import join_icon from "../assets/icons/join_room_icon2.png";
 
 export default function RoomsPage() {
@@ -67,7 +66,6 @@ export default function RoomsPage() {
     }
   }
 
-  let max = 8;
   return (
     <main
       className="min-h-screen flex flex-col bg-cover bg-center bg-no-repeat text-white "

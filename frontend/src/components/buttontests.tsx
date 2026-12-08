@@ -1,4 +1,4 @@
-<button class="group relative inline-flex h-12 items-center justify-center overflow-hidden rounded-md bg-neutral-950 px-6 font-medium text-neutral-200 duration-500">
+{/* <button class="group relative inline-flex h-12 items-center justify-center overflow-hidden rounded-md bg-neutral-950 px-6 font-medium text-neutral-200 duration-500">
   <div class="translate-x-0 transition group-hover:-translate-x-[150%]">
     Hover me
   </div>
@@ -40,8 +40,8 @@
             type="button"
             className="group relative w-30 mt-2 h-10 overflow-hidden overflow-x-hidden rounded-full bg-purple-500 px-8 py-2 text-neutral-50"
           >
-            <span className="relative z-10"> Create Room</span>
+            <span className="relative z-10">Create Room</span>
             <span className="absolute inset-0 overflow-hidden rounded-md">
               <span className="absolute left-0 aspect-square w-full origin-center -translate-x-full rounded-full bg-lime-300 transition-all duration-500 group-hover:-translate-x-0 group-hover:scale-150"></span>
             </span>
-          </button>
+          </button> */}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import img from "../assets/headquart.webp";
 import { useNavigate } from "react-router-dom";
 import { avatarSrc } from "../avatars";
 
