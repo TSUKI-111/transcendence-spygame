@@ -3,6 +3,8 @@ import type { SubmitEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import img from "../assets/headquart.webp";
 import friendsimg from "../assets/icons/friends.png";
+import create_icon from "../assets/icons/create_room_icon.png";
+import join_icon from "../assets/icons/join_room_icon2.png";
 
 export default function RoomsPage() {
   const navigate = useNavigate();
@@ -44,26 +46,26 @@ export default function RoomsPage() {
   }
 
   async function handleJoin(e: SubmitEvent<HTMLFormElement>) {
-  e.preventDefault();
-  const inviteCode = code.trim().toUpperCase();
-  if (inviteCode === "") return;
-  setJoinError(null);
-  try {
-    const res = await fetch("/api/rooms/join-by-invite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ inviteCode }),
-    });
-    if (!res.ok) {
-      const error = await res.json();
-      throw new Error(error.message || "Failed to join room");
+    e.preventDefault();
+    const inviteCode = code.trim().toUpperCase();
+    if (inviteCode === "") return;
+    setJoinError(null);
+    try {
+      const res = await fetch("/api/rooms/join-by-invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inviteCode }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to join room");
+      }
+      const room = await res.json();
+      navigate(`/lobby/${room.id}`);
+    } catch (error) {
+      setJoinError((error as Error).message);
     }
-    const room = await res.json();
-    navigate(`/lobby/${room.id}`);
-  } catch (error) {
-    setJoinError((error as Error).message);
   }
-}
 
   let max = 8;
   return (
@@ -71,22 +73,34 @@ export default function RoomsPage() {
       className="min-h-screen flex flex-col bg-cover bg-center bg-no-repeat text-white "
       style={{ backgroundImage: `url(${img})` }}
     >
-      <h1 className="flex justify-start ml-6 mt-4 text-3xl font-extrabold ">
+
+
+      {/* TITLEE  */}
+
+
+      <h1 className="text-5xl font-extrabold">
         Create or Join a room
       </h1>
-      <p className="flex justify-start ml-6 ">
-        gather your teammates.Only one of you will be a spy
+      <p className=" bg-clip-text text-md font-extrabold">
+        Gather your teammates. Only one of you will be a spy !
       </p>
-      <div className="flex flex-1 items-center justify-center px-8 py-8">
-        <div className="flex w-full max-w-5xl flex-col items-center gap-8 xl:flex-row xl:items-stretch">
+      <div className="flex mx-auto w-full max-w-5xl p-8 flex-col gap-6 xl:flex-row px-8 py-8">
+
+
+        {/* forms */}
+
+        <div className="flex w-full max-w-5xl flex-col items-center xl:mt-40 gap-8 xl:flex-row ">
+
+
+          {/* create form */}
           <form
             onSubmit={handleCreate}
-            className="flex w-[36%] flex-col gap-4 rounded-2xl border border-violet-500/50 bg-radial from-indigo-950 to-slate-900/90 p-8"
+            className="flex  w-[50vh] xl:w-[50vh] flex-col  gap-4 rounded-2xl border  border-violet-500/50 bg-linear-to-r mb-6 from-indigo-950 to-slate-900/90 p-8"
           >
             <div className="flex items-center gap-4">
-              <img className="h-14 w-14" src={friendsimg} />
-              <div className="flex flex-col">
-                <h1 className="flex text-xl font-bold">create room</h1>
+              <img className="h-30 w-30" src={friendsimg} />
+              <div className="">
+                <h1 className="text-3xl font-extrabold">create room</h1>
                 <h2 className="flex text-sm text-slate-300">
                   {" "}
                   share the code with your friends
@@ -108,24 +122,26 @@ export default function RoomsPage() {
                 onChange={(e) => setPlayers(Number(e.target.value))}
                 className="h-11 self-end rounded-lg border border-slate-700 bg-slate-900 px-3"
               >
-                {Array.from({ length: max }, (_, i) => (
-                  <option className="bg-slate-800" key={i + 1} value={i + 1}>
-                    {i + 1} players
+                {Array.from({ length: 6 }, (_, i) => (
+                  <option className="bg-slate-800" key={i + 1} value={i + 3}>
+                    {i + 3} players
                   </option>
                 ))}
               </select>
             </div>
-            <div className="flex flex-1 flex-row">
+            <div className="flex flex-1 flex-row justify-between">
               <p className="text-sm text-slate-300">Between 3 and 8 players </p>
-              <label className="flex justify-end ml-4 text-sm text-slate-300">
-                private ?
-                <input
-                  type="checkbox"
-                  className="mt-1 ml-2"
-                  checked={isprivate}
-                  onChange={handlecheck}
-                ></input>
-              </label>
+              <div className="flex justify-cend ">
+                <label className="flex justify-end ml-4 text-sm text-slate-300">
+                  private ?
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 ml-2"
+                    checked={isprivate}
+                    onChange={handlecheck}
+                  ></input>
+                </label>
+              </div>
             </div>
             <button
               type="submit"
@@ -134,14 +150,23 @@ export default function RoomsPage() {
               click here
             </button>
           </form>
+
+          {/* join form */}
+
           <form
             onSubmit={handleJoin}
-            className="flex w-[32%] flex-col gap-4 rounded-2xl border border-lime-400/60 bg-radial from-[#294029] to-[#1e3026]/90 p-8"
+            className="flex w-full xl:w-1/2 flex-col gap-4 rounded-2xl border border-lime-400/60 bg-radial from-[#294029] to-[#1e3026]/90 p-8"
           >
-            <h1 className="flex justify-center text-xl font-bold">Join room</h1>
-            <h2 className="flex justify-center text-sm text-slate-300">
-              enter the code to join a room
-            </h2>
+            <div className="flex items-center gap-4">
+              <img src={join_icon} className="h-30 w-30" />
+              <div className="-col">
+                <h1 className="flex  text-3xl font-bold">Join room</h1>
+                <h2 className="flex justify-center text-sm text-slate-300">
+                  enter the code to join a room
+                </h2>
+              </div>
+            </div>
+            <label> type in the Room code</label>
             <input
               type="text"
               value={code}
@@ -150,9 +175,14 @@ export default function RoomsPage() {
             ></input>
             <button
               type="submit"
-              className="flex h-12 items-center justify-center rounded-xl bg-lime-300 font-semibold text-slate-900"
+              className="group relative flex h-12 items-center justify-center overflow-hidden rounded-xl bg-lime-300 px-6 font-semibold text-slate-900 duration-500 shadow-lg"
             >
-              Join room
+              <div className="translate-x-0 transition  group-hover:-translate-x-[350%]">
+                Join room
+              </div>
+              <div className="absolute translate-x-[350%] transition group-hover:translate-x-0">
+                Join room
+              </div>
             </button>
             {joinError && <p className="text-sm text-red-300">{joinError}</p>}
           </form>

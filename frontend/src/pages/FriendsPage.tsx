@@ -64,7 +64,6 @@ export default function FriendsPage() {
         setFriends(friendsData);
         setOnline(map);
       } catch {
-        // ignore: the next tick retries
       }
     }
 
