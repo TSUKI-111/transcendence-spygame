@@ -8,17 +8,22 @@ import { PrivacyContent } from "../components/TermsAndCond";
 import { useState } from "react";
 import { Modal } from "../components/Modal";
 import { useAuth } from "../context/AuthContext";
+import { Navigate } from "react-router-dom";
 
 import { HowToPlay } from "../components/Howtoplay";
 
 export default function HomePage() {
   const navigate = useNavigate();
 
-   const { user } = useAuth();
+const { user, loading } = useAuth();
 
-  if (user) {
-    return navigate("/play");
-  }
+if (loading) {
+  return <div>Loading...</div>;
+}
+
+if (user) {
+  return <Navigate to="/play" replace />;
+}
 
 
   const [openModal, setOpenModal] = useState<
