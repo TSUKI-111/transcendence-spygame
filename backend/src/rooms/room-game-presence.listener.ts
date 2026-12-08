@@ -86,6 +86,11 @@ export class RoomGamePresenceListener
         );
       }
     }
+    // Reconcile every eligible participant, including players
+    // who had no Socket.IO connection when the game started.
+    await this.lifecycle.reconcileStartedGameParticipants(
+      payload.gameId,
+    );
   }
 
   onModuleDestroy(): void {
