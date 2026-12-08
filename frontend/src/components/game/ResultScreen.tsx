@@ -10,7 +10,12 @@ type Props = {
   onLeave: () => void;
 };
 
-export default function ResultScreen({ result, players, myRole, onLeave }: Props) {
+export default function ResultScreen({
+  result,
+  players,
+  myRole,
+  onLeave,
+}: Props) {
   const rev = result.revelation;
   const spy = rev ? players.find((p) => p.id === rev.spyUserId) : undefined;
   const mySide = myRole === "SPY" ? "SPY" : "DETECTIVES";
@@ -23,17 +28,22 @@ export default function ResultScreen({ result, players, myRole, onLeave }: Props
         : detective_vic;
 
   return (
-    <div className="flex flex-col mx-auto min-h-[70vh] w-[50vh] xl:w-full xl:h-screen items-center gap-6 p-10 justify-center bg-cover bg-center text-white" style={{ backgroundImage: `url(${bg})` }}>
+    <div
+      className="mx-auto flex min-h-[70vh] w-full max-w-5xl flex-col items-center justify-center gap-5 bg-cover bg-center bg-no-repeat p-4 text-center text-white sm:gap-6 sm:p-8 xl:min-h-[80vh]"
+      style={{ backgroundImage: `url(${bg})` }}
+    >
       {result.status === "FINISHED" ? (
         <>
-          <h1 className="text-4xl font-bold">
+          <h1 className="text-3xl font-bold sm:text-4xl">
             {result.winner === "SPY" ? "The Spy wins!" : "The Detectives win!"}
           </h1>
-          <p className="text-xl">{result.winner === mySide ? "You won" : "You lost"}</p>
+          <p className="text-lg sm:text-xl">
+            {result.winner === mySide ? "You won" : "You lost"}
+          </p>
         </>
       ) : (
         <>
-          <h1 className="text-4xl font-bold">Game ended</h1>
+          <h1 className="text-3xl font-bold sm:text-4xl">Game ended</h1>
           <p className="text-slate-300">
             {result.reason === "SPY_DEPARTED"
               ? "The Spy left the game."
@@ -43,12 +53,16 @@ export default function ResultScreen({ result, players, myRole, onLeave }: Props
       )}
 
       {rev && (
-        <div className="flex flex-col gap-2 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-6 text-center">
+        <div className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 text-center sm:p-6">
           <p>
-            The Spy was <span className="font-bold text-red-400">{spy?.displayName ?? "?"}</span>
+            The Spy was{" "}
+            <span className="font-bold text-red-400">
+              {spy?.displayName ?? "?"}
+            </span>
           </p>
           <p>
-            The word was <span className="font-bold text-lime-300">{rev.secretWord}</span>
+            The word was{" "}
+            <span className="font-bold text-lime-300">{rev.secretWord}</span>
           </p>
         </div>
       )}
@@ -56,7 +70,7 @@ export default function ResultScreen({ result, players, myRole, onLeave }: Props
       <button
         type="button"
         onClick={onLeave}
-        className="h-12 rounded-xl bg-violet-500 px-8 font-semibold"
+        className="h-12 w-full max-w-xs rounded-xl bg-violet-500 px-8 font-semibold sm:w-auto"
       >
         Back to rooms
       </button>

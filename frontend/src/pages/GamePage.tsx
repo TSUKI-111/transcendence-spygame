@@ -105,8 +105,11 @@ export default function GamePage() {
 
   if (!user) return <div> loading failed .... </div>;
   return (
-    <main className="p-6">
-      <div className="flex justify-between" id="game header">
+    <main className="flex min-h-screen flex-col p-4 text-white sm:p-6">
+      <div
+        id="game header"
+        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      >
         <div className="flex items-center gap-6">
           <h1>
             {" "}
@@ -117,12 +120,16 @@ export default function GamePage() {
             's lobby{" "}
           </h1>
         </div>
-        <div className="flex flex-1 max-w-xl mx-4">
+
+        {/* progress bar 
+        
+        */}
+        <div className="flex w-full max-w-xl flex-1 sm:mx-4">
           {steps.map((step, i) => (
             <div key={step} className="flex-1 last:flex-none">
               <div className="flex items-center">
                 <div
-                  className={`h-4 w-4 rounded-full ${i <= currentStep ? "bg-violet-500" : "bg-slate-600"}`}
+                  className={`h-3 w-3 rounded-full sm:h-4 sm:w-4 ${i <= currentStep ? "bg-violet-500" : "bg-slate-600"}`}
                 />
                 {i < steps.length - 1 && (
                   <div
@@ -131,19 +138,21 @@ export default function GamePage() {
                 )}
               </div>
               <p
-                className={`text-sm mt-2 ${i === currentStep ? "text-violet-400" : "text-slate-500"}`}
+                className={`mt-2 text-xs sm:text-sm  ${i === currentStep ? "text-violet-400" : "text-slate-500"}`}
               >
                 {step}
               </p>
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           <img
             src={avatarSrc(user?.avatarId)}
             className="h-8 w-8 rounded-full object-cover"
           />
-          <span>{user?.displayName}</span>
+          <span className="text-lg font-bold text-violet-500 sm:text-xl">
+            {room?.host.displayName}
+          </span>
         </div>
       </div>
       {/* <div className="flex gap-2"></div> */}
@@ -162,7 +171,9 @@ export default function GamePage() {
         </div>
       )}
       {shownPhase !== "ROLE" && (
-        <p className="mt-2 text-center  text-slate-300">round {phaseEvent?.roundNumber ?? 1}</p>
+        <p className="mt-2 text-center  text-slate-300">
+          round {phaseEvent?.roundNumber ?? 1}
+        </p>
       )}
       {lastRoundText && (
         <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
@@ -220,7 +231,7 @@ export default function GamePage() {
         <button
           type="button"
           onClick={leaveAfterGame}
-          className="rounded-lg border border-red-500/50 px-3 mt-20 text-sm text-red-400"
+          className="mt-8 self-start rounded-lg border border-red-500/50 px-3 py-2 text-sm text-red-400 sm:mt-12"
         >
           Leave game
         </button>

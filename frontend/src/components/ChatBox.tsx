@@ -56,11 +56,11 @@ export function ChatBox({ roomId, meId }:Props) {
   }
 
   return (
-    <div className="flex h-96 xl:h-[75vh] xl:w-1/3 w-full flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3">
+    <div className="flex h-80 w-full min-w-0 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:h-[75vh] xl:w-1/3">
       <h1 className="font-bold">Room chat</h1>
       <ul className="flex h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {messages.map((msg) => (
-          <li key={msg.id} className="flex flex-col">
+          <li key={msg.id} className="flex min-w-0 flex-col break-words">
             <span className={"font-semibold" + (msg.userId === meId ? " text-green-400" : " text-violet-600")}>
               {msg.displayName}:{" "}
             </span>
@@ -80,13 +80,13 @@ export function ChatBox({ roomId, meId }:Props) {
         ></input>
         <button
           type="submit"
-          className="h-11 rounded-lg bg-violet-500 px-4 font-semibold"
+          className="h-11 shrink-0 rounded-lg bg-violet-500 px-3 font-semibold sm:px-4"
         >
           {" "}
           send
         </button>
-        {error && <p> error message {error}</p>}
       </form>
+        {error && <p className="text-sm text-red-400 break-words">{error}</p>}
     </div>
   );
 }

@@ -115,32 +115,31 @@ export default function LobbyPage() {
     fetchData();
   }, [roomId]);
 
-function Slot({ player }: { player: RoomPlayer | null }) {
-  if (player === null) {
+  function Slot({ player }: { player: RoomPlayer | null }) {
+    if (player === null) {
+      return (
+        <div className="flex flex-col items-center gap-1">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400 sm:h-20 sm:w-20 xl:h-32 xl:w-32">
+            +
+          </div>
+          <p className="text-xs text-slate-400">waiting</p>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center gap-1">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400 xl:h-32 xl:w-32">
-          +
-        </div>
-        <p className="text-xs text-slate-400">waiting</p>
+        <img
+          src={avatarSrc(player.avatarId)}
+          className={`h-16 w-16 rounded-full object-cover ring-2 sm:h-20 sm:w-20 xl:h-32 xl:w-32 ${
+            player.id === room?.host.id ? "ring-lime-300" : "ring-violet-500"
+          }`}
+        />
+        <p className="max-w-20 break-words text-center text-sm font-semibold">
+          {player.displayName}
+        </p>
       </div>
     );
   }
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <img
-        src={avatarSrc(player.avatarId)}
-        className={`h-20 w-20 rounded-full object-cover ring-2 xl:h-32 xl:w-32 ${
-          player.id === room?.host.id ? "ring-lime-300" : "ring-violet-500"
-        }`}
-      />
-      <p className="text-sm font-semibold">{player.displayName}</p>
-      <p className="text-xs text-lime-300">
-        {player.id === room?.host.id ? "host" : ""}
-      </p>
-    </div>
-  );
-}
 
   const emptySlots = room ? room.maxPlayers - room.players.length : 0;
 
@@ -171,20 +170,22 @@ function Slot({ player }: { player: RoomPlayer | null }) {
   }
 
   return (
-    <main className="flex min-h-screen flex-col gap-6 p-8 text-white">
+    <main className="flex min-h-screen flex-col gap-4 p-4 text-white sm:gap-6 sm:p-6 lg:p-8">
       <div className="flex flex-1 flex-col gap-6 xl:flex-row">
         <div className="flex flex-1 flex-col gap-6">
           <div className="flex items-center gap-3">
-            <img src={crownimg} className="h-10 w-10" />
-            <h1 className="text-2xl font-bold">{host?.displayName}'s lobby</h1>
+            <img src={crownimg} className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" />
+            <h1 className="text-xl font-bold sm:text-2xl">
+              {host?.displayName}'s lobby
+            </h1>
           </div>
 
-          <div className="flex items-center justify-between gap-4 ml-auto text-right">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             {isHost &&
               room.isPrivate &&
               (inviteCode ? (
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-4 rounded-xl border border-violet-500/50 bg-slate-900 px-4 py-2">
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-500/50 bg-slate-900 px-4 py-2">
                     <div>
                       <p className="text-xs text-slate-300">lobby's code</p>
                       <p className="font-mono text-lg">{inviteCode}</p>
@@ -207,7 +208,7 @@ function Slot({ player }: { player: RoomPlayer | null }) {
                   displayed again.
                 </p>
               ))}
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <p className="text-xl font-bold">
                 {room?.playersCount} / {room?.maxPlayers} players
               </p>
@@ -217,13 +218,14 @@ function Slot({ player }: { player: RoomPlayer | null }) {
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col items-center justify-center gap-10">
-            <div className="flex justify-center gap-16">
+          <div className="flex flex-1 flex-col items-center justify-center gap-8 py-6 sm:gap-10">
+            <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-8 sm:gap-x-12">
               {slots.slice(0, 3).map((slot, i) => (
                 <Slot key={i} player={slot} />
               ))}
             </div>
-            <div className="flex justify-center gap-12">
+
+            <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-8 sm:gap-x-12">
               {slots.slice(3).map((slot, i) => (
                 <Slot key={i + 3} player={slot} />
               ))}
@@ -234,7 +236,7 @@ function Slot({ player }: { player: RoomPlayer | null }) {
         <ChatBox roomId={roomId} meId={user.id} />
       </div>
 
-      <div className="flex gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
         <button
           type="button"
           className="h-12 flex-1 rounded-xl border border-red-500/50 font-semibold text-red-400 hover:text-red-50 hover:bg-rose-700"
@@ -254,7 +256,9 @@ function Slot({ player }: { player: RoomPlayer | null }) {
               : "Start game"
             : "Waiting for host"}
         </button>
-        {startError && <p className="text-sm text-red-400">{startError}</p>}
+        {startError && (
+          <p className="text-sm text-red-400 sm:self-center">{startError}</p>
+        )}
       </div>
     </main>
   );

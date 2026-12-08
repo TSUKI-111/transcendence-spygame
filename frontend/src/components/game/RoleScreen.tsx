@@ -16,8 +16,8 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
   const rightPlayers = players.slice(half);
 
   return (
-    <div className="flex items-center justify-between gap-6 p-6 text-white">
-      <div className="flex flex-col gap-6">
+    <div className="flex w-full flex-1 flex-col items-center gap-6 p-4 text-white xl:flex-row xl:items-center xl:justify-between xl:p-6">
+      <div className="flex w-full flex-wrap justify-center gap-4 sm:gap-6 xl:w-auto xl:flex-col">
         {leftPlayers.map((player) => (
           <div key={player.id} className="flex flex-col items-center gap-1">
             <img
@@ -33,7 +33,7 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
       </div>
 
       <div
-        className={`flex min-h-80 max-w-2xl flex-1 items-center justify-center gap-6 rounded-2xl border-2 p-10 shadow-lg ${
+        className={`flex min-h-72 w-full max-w-2xl flex-1 items-center justify-center gap-4 rounded-2xl border-2 p-5 sm:p-8 xl:min-h-80 xl:p-10 ${
           role === "DETECTIVE"
             ? "border-lime-400/60 bg-linear-to-b from-lime-900/40 to-slate-900 shadow-lime-500/20"
             : "border-violet-500/60 bg-linear-to-b from-indigo-950 to-slate-900 shadow-violet-500/30"
@@ -72,12 +72,12 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
                 I understand
               </button>
             </div>
-            <img src={img} className="w-1/3" />
+           <img src={img} className="w-1/3 max-w-32 xl:max-w-none" />
           </>
         )}
       </div>
 
-      <div className="flex flex-col gap-6">
+      <div className="flex w-full flex-wrap justify-center gap-4 sm:gap-6 xl:w-auto xl:flex-col">
         {rightPlayers.map((player) => (
           <div key={player.id} className="flex flex-col items-center gap-1">
             <img
