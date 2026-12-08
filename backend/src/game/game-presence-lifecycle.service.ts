@@ -1,11 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
+import { GameEventsService } from './game-events.service.js';
 import type { Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GameService } from './game.service.js';
 import { GamePresenceService } from './game-presence.service.js';
 
 @Injectable()
-export class GamePresenceLifecycleService {
+export class GamePresenceLifecycleService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GamePresenceLifecycleService.name);
 
   private readonly queues = new Map<string, Promise<void>>();
@@ -14,8 +20,34 @@ export class GamePresenceLifecycleService {
     private readonly gameService: GameService,
     private readonly presence: GamePresenceService,
     private readonly prisma: PrismaService,
+    private readonly gameEvents: GameEventsService
   ) {}
 
+  private unsubscribeGameEvents?: () => void;
+
+onModuleInit(): void {
+  this.unsubscribeGameEvents = this.gameEvents.subscribe((event) => {
+    if (event.name === 'game.ended') {
+      this.presence.clearGame(event.payload.gameId);
+      return;
+    }
+
+    if (
+      event.name === 'game.player_updated' &&
+      'participationStatus' in event.payload &&
+      event.payload.participationStatus === 'DEPARTED'
+    ) {
+      this.presence.clearPlayer(
+        event.payload.gameId,
+        event.payload.userId,
+      );
+    }
+  });
+}
+
+  onModuleDestroy(): void {
+    this.unsubscribeGameEvents?.();
+  }
   // Serialize database transitions for one game/player.
   private enqueue<T>(
     gameId: string,
@@ -53,9 +85,19 @@ export class GamePresenceLifecycleService {
 
     const { gameId, userId } = binding;
 
+
     await this.enqueue(gameId, userId, async () => {
+      // Another socket may have connected while this operation
+      // was waiting in the queue.
+      if (this.presence.hasConnectedSockets(gameId, userId)) {
+        return;
+      }
+
       try {
-        await this.gameService.markDisconnected(gameId, userId);
+        await this.retryTransientDatabaseOperation(
+        () => this.gameService.markDisconnected(gameId, userId),
+        () => !this.presence.hasConnectedSockets(gameId, userId),
+      );
       } catch (error) {
         // A finished game must not have its status changed.
         if (this.isGameNotActive(error)) {
@@ -108,12 +150,26 @@ export class GamePresenceLifecycleService {
     }
 
     try {
-      return await this.gameService.reconnectPlayer(
-        gameId,
-        userId,
+      const updatedState = await this.retryTransientDatabaseOperation(
+        () => this.gameService.reconnectPlayer(gameId, userId),
+        () =>
+          socket.connected &&
+          this.presence.canRemainBound(socket.id, gameId, userId),
       );
+
+      // Retry helper stopped because the socket or player
+      // was no longer eligible to complete reconnection.
+      if (updatedState === undefined) {
+        if (!socket.connected) {
+          return state;
+        }
+
+        throw new Error('GAME_PRESENCE_INVALIDATED');
+      }
+
+      return updatedState;
     } catch (error) {
-      // Only undo a socket binding created by this operation.
+      // Undo only a binding created by this reconnect operation.
       if (!wasAlreadyBound) {
         this.presence.unbindSocket(socket.id);
       }
@@ -137,7 +193,108 @@ export class GamePresenceLifecycleService {
       ('code' in error && error.code === 'GAME_NOT_ACTIVE')
     );
   }
+  private isTransientDatabaseError(error: unknown): boolean {
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      !('code' in error)
+    ) {
+      return false;
+    }
 
+    const transientCodes = new Set([
+      'P1001', // Database unreachable
+      'P1002', // Connection timeout
+      'P1008', // Operation timeout
+      'P1017', // Connection closed
+      'P2024', // Connection pool timeout
+      'P2034', // Transaction conflict / deadlock
+    ]);
+
+    return transientCodes.has(error.code as string);
+  }
+
+
+  private async retryTransientDatabaseOperation<T>(
+    operation: () => Promise<T>,
+    shouldAttempt: () => boolean,
+  ): Promise<T | undefined> {
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (!shouldAttempt()) {
+        return;
+      }
+
+      try {
+        return await operation();
+      } catch (error) {
+        if (
+          !this.isTransientDatabaseError(error) ||
+          attempt === maxAttempts
+        ) {
+          throw error;
+        }
+
+        this.logger.warn(
+          `Transient database failure; retrying after attempt ${attempt}`,
+        );
+
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, attempt * 100),
+        );
+      }
+    }
+  }
+
+  async reconcileMissingPlayer(
+  gameId: string,
+  userId: number,
+  ): Promise<void> {
+    await this.enqueue(gameId, userId, async () => {
+      // Check presence only after earlier queued operations finish.
+      if (this.presence.hasConnectedSockets(gameId, userId)) {
+        return;
+      }
+
+      try {
+        await this.retryTransientDatabaseOperation(
+          () => this.gameService.markDisconnected(gameId, userId),
+          () => !this.presence.hasConnectedSockets(gameId, userId),
+        );
+      } catch (error) {
+        if (this.isGameNotActive(error)) {
+          return;
+        }
+
+        throw error;
+      }
+    });
+  }
+
+  async reconcileStartedGameParticipants(gameId: string): Promise<void> {
+    const participantIds =
+      await this.gameService.getGamePresenceParticipantIds(gameId);
+
+    const results = await Promise.allSettled(
+      participantIds.map((userId) =>
+        this.reconcileMissingPlayer(gameId, userId),
+      ),
+    );
+
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i];
+
+      if (result.status === 'rejected') {
+        this.logger.error(
+          `Failed to reconcile player ${participantIds[i]} in game ${gameId}`,
+          result.reason instanceof Error
+            ? result.reason.stack
+            : String(result.reason),
+        );
+      }
+    }
+  }
 
   async bindStartedGameSocket(
     socket: Socket,

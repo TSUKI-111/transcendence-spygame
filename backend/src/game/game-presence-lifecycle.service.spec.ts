@@ -4,6 +4,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { GamePresenceService } from './game-presence.service.js';
 import { GamePresenceLifecycleService } from './game-presence-lifecycle.service.js';
 import type { GameService } from './game.service.js';
+import { GameEventsService } from './game-events.service.js';
 
 describe('GamePresenceLifecycleService', () => {
   it('does not disconnect a player when another tab remains', async () => {
@@ -671,7 +672,618 @@ it('cleans up a socket that disconnects during a failed reconnect', async () => 
     42,
   );
 });
+it('prevents a delayed reconnect from binding after game.ended', async () => {
+  const presence = new GamePresenceService();
+  const gameEvents = new GameEventsService();
 
+  let finishAuthorization!: (state: any) => void;
 
+  // Simulate a database operation that has not finished.
+  const pendingAuthorization = new Promise<any>((resolve) => {
+    finishAuthorization = resolve;
+  });
+
+  const gameService = {
+    getPlayerState: vi.fn().mockReturnValue(pendingAuthorization),
+    reconnectPlayer: vi.fn(),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    gameEvents,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'socket-A',
+    connected: true,
+  } as Socket;
+
+  // Alice begins reconnecting.
+  const reconnectPromise = lifecycle.reconnect(
+    socket,
+    'game-1',
+    42,
+  );
+
+  // The game ends while Alice awaits the database.
+  await gameEvents.publish({
+    name: 'game.ended',
+    roomId: 'room-1',
+    payload: {
+      gameId: 'game-1',
+      roomId: 'room-1',
+      status: 'TERMINATED',
+      winner: null,
+      reason: 'SPY_DEPARTED',
+      endedAt: new Date().toISOString(),
+    },
+  });
+
+  // The database finally responds.
+  finishAuthorization({
+    gameId: 'game-1',
+    phase: 'TERMINATED',
+  });
+
+  // The old reconnect must not create a binding.
+  await expect(reconnectPromise).rejects.toThrow(
+    'GAME_NOT_ACTIVE',
+  );
+
+  expect(
+    presence.isBound('socket-A', 'game-1', 42),
+  ).toBe(false);
+
+  expect(gameService.reconnectPlayer).not.toHaveBeenCalled();
+
+  lifecycle.onModuleDestroy();
+});
+
+it('does not restore a binding after termination while reconnect is queued', async () => {
+  const presence = new GamePresenceService();
+  const gameEvents = new GameEventsService();
+
+  presence.bindSocket('game-1', 42, 'old-socket');
+
+  let finishDisconnect!: () => void;
+
+  const disconnectPending = new Promise<void>((resolve) => {
+    finishDisconnect = resolve;
+  });
+
+  const gameService = {
+    markDisconnected: vi.fn().mockImplementation(
+      async () => {
+        await disconnectPending;
+      },
+    ),
+
+    getPlayerState: vi.fn().mockResolvedValue({
+      gameId: 'game-1',
+      phase: 'DISCUSSION',
+    }),
+
+    reconnectPlayer: vi.fn(),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    gameEvents,
+  );
+
+  lifecycle.onModuleInit();
+
+  // The old connection closes. Its database update is pending.
+  const disconnectPromise = lifecycle.disconnect('old-socket');
+
+  await vi.waitFor(() => {
+    expect(gameService.markDisconnected).toHaveBeenCalledOnce();
+  });
+
+  const newSocket = {
+    id: 'new-socket',
+    connected: true,
+  } as Socket;
+
+  // New connection starts reconnection.
+  const reconnectPromise = lifecycle.reconnect(
+    newSocket,
+    'game-1',
+    42,
+  );
+
+  // Allow authorization to resolve and reconnect to enter the queue.
+  await Promise.resolve();
+  await Promise.resolve();
+
+  // Reconnect must not have reached the database update.
+  expect(gameService.reconnectPlayer).not.toHaveBeenCalled();
+
+  // The game terminates while the reconnect waits.
+  await gameEvents.publish({
+    name: 'game.ended',
+    roomId: 'room-1',
+    payload: {
+      gameId: 'game-1',
+      roomId: 'room-1',
+      status: 'TERMINATED',
+      winner: null,
+      reason: 'SPY_DEPARTED',
+      endedAt: new Date().toISOString(),
+    },
+  });
+
+  // Complete the pending disconnect operation.
+  finishDisconnect();
+
+  await disconnectPromise;
+
+  // The queued reconnect cannot recreate a binding.
+  await expect(reconnectPromise).rejects.toThrow(
+    'GAME_NOT_ACTIVE',
+  );
+
+  expect(
+    presence.isBound('new-socket', 'game-1', 42),
+  ).toBe(false);
+
+  expect(gameService.reconnectPlayer).not.toHaveBeenCalled();
+
+  lifecycle.onModuleDestroy();
+});
+it('prevents a delayed reconnect after player departure', async () => {
+  const presence = new GamePresenceService();
+  const gameEvents = new GameEventsService();
+
+  let finishAuthorization!: (state: any) => void;
+
+  const pendingAuthorization = new Promise<any>((resolve) => {
+    finishAuthorization = resolve;
+  });
+
+  const gameService = {
+    getPlayerState: vi.fn().mockReturnValue(pendingAuthorization),
+    reconnectPlayer: vi.fn(),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    gameEvents,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  // 1. Alice begins reconnecting.
+  const reconnectPromise = lifecycle.reconnect(
+    socket,
+    'game-1',
+    42,
+  );
+
+  // 2. M1 announces that Alice permanently departed.
+  await gameEvents.publish({
+    name: 'game.player_updated',
+    roomId: 'room-1',
+    payload: {
+      gameId: 'game-1',
+      userId: 42,
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  // 3. Alice's earlier database request finishes.
+  finishAuthorization({
+    gameId: 'game-1',
+    phase: 'DISCUSSION',
+  });
+
+  // 4. Alice must not regain presence.
+  await expect(reconnectPromise).rejects.toThrow(
+    'PLAYER_NOT_ACTIVE',
+  );
+
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(false);
+
+  expect(gameService.reconnectPlayer).not.toHaveBeenCalled();
+
+  lifecycle.onModuleDestroy();
+});
+it('marks missing participants disconnected without affecting connected players', async () => {
+  const presence = new GamePresenceService();
+
+  // Alice has a registered game socket.
+  presence.bindSocket('game-1', 42, 'alice-socket');
+
+  // Bob (55) and Charlie (77) have no registered sockets.
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockResolvedValue([42, 55, 77]),
+    markDisconnected: vi.fn().mockResolvedValue(undefined),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  await lifecycle.reconcileStartedGameParticipants('game-1');
+
+  expect(
+    gameService.getGamePresenceParticipantIds,
+  ).toHaveBeenCalledWith('game-1');
+
+  // Alice is connected, so we leave her database status alone.
+  expect(gameService.markDisconnected).not.toHaveBeenCalledWith(
+    'game-1',
+    42,
+  );
+
+  // Bob and Charlie are missing.
+  expect(gameService.markDisconnected).toHaveBeenCalledWith(
+    'game-1',
+    55,
+  );
+
+  expect(gameService.markDisconnected).toHaveBeenCalledWith(
+    'game-1',
+    77,
+  );
+
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(2);
+});
+
+it('serializes a reconnect behind an in-progress reconciliation', async () => {
+  const presence = new GamePresenceService();
+
+  let finishDisconnect!: () => void;
+
+  const pendingDisconnect = new Promise<void>((resolve) => {
+    finishDisconnect = resolve;
+  });
+
+  const operations: string[] = [];
+
+  const gameService = {
+    markDisconnected: vi.fn().mockImplementation(async () => {
+      operations.push('disconnect-start');
+      await pendingDisconnect;
+      operations.push('disconnect-end');
+    }),
+    getPlayerState: vi.fn().mockResolvedValue({
+      gameId: 'game-1',
+      phase: 'DISCUSSION',
+    }),
+    reconnectPlayer: vi.fn().mockImplementation(async () => {
+      operations.push('reconnect');
+      return { gameId: 'game-1', phase: 'DISCUSSION' };
+    }),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  // Start reconciliation. The database update is held pending.
+  const reconciliation =
+    lifecycle.reconcileMissingPlayer('game-1', 42);
+
+  // Alice reconnects while the reconciliation is in progress.
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  const reconnection = lifecycle.reconnect(socket, 'game-1', 42);
+
+  // Allow the previously started disconnect operation to finish.
+  finishDisconnect();
+
+  await Promise.all([reconciliation, reconnection]);
+
+  expect(operations).toEqual([
+    'disconnect-start',
+    'disconnect-end',
+    'reconnect',
+  ]);
+
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(true);
+});
+
+it('retries a transient disconnect failure and eventually succeeds', async () => {
+  const presence = new GamePresenceService();
+
+  presence.bindSocket('game-1', 42, 'alice-socket');
+
+  const gameService = {
+    markDisconnected: vi.fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Database unavailable'), {
+          code: 'P1001',
+        }),
+      )
+      .mockResolvedValueOnce(undefined),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  await lifecycle.disconnect('alice-socket');
+
+  // First attempt fails, second attempt succeeds.
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(2);
+
+  // Alice no longer has a tracked game socket.
+  expect(
+    presence.hasConnectedSockets('game-1', 42),
+  ).toBe(false);
+});
+
+it('stops disconnect retries after three transient failures', async () => {
+  const presence = new GamePresenceService();
+
+  presence.bindSocket('game-1', 42, 'alice-socket');
+
+  const databaseError = Object.assign(
+    new Error('Database unavailable'),
+    { code: 'P1001' },
+  );
+
+  const gameService = {
+    markDisconnected: vi.fn().mockRejectedValue(databaseError),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  await expect(
+    lifecycle.disconnect('alice-socket'),
+  ).rejects.toThrow('Database unavailable');
+
+  // The retry helper must stop after three attempts.
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(3);
+
+  // The original socket was removed despite the DB failure.
+  expect(
+    presence.hasConnectedSockets('game-1', 42),
+  ).toBe(false);
+});
+it('does not retry permanent gameplay errors', async () => {
+  const presence = new GamePresenceService();
+
+  presence.bindSocket('game-1', 42, 'alice-socket');
+
+  const gameService = {
+    markDisconnected: vi.fn().mockRejectedValue(
+      new Error('PLAYER_NOT_ACTIVE'),
+    ),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  await expect(
+    lifecycle.disconnect('alice-socket'),
+  ).rejects.toThrow('PLAYER_NOT_ACTIVE');
+
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(1);
+
+  expect(
+    presence.hasConnectedSockets('game-1', 42),
+  ).toBe(false);
+});
+
+it('retries a transient database failure during roster reconciliation', async () => {
+  const presence = new GamePresenceService();
+
+  const gameService = {
+    markDisconnected: vi.fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Database temporarily unavailable'), {
+          code: 'P1001',
+        }),
+      )
+      .mockResolvedValueOnce(undefined),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  // Alice exists in the game roster but has no tracked socket.
+  await lifecycle.reconcileMissingPlayer('game-1', 42);
+
+  // First attempt failed; second attempt succeeded.
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(2);
+
+  expect(
+    presence.hasConnectedSockets('game-1', 42),
+  ).toBe(false);
+});
+
+it('retries a transient database failure during reconnection', async () => {
+  const presence = new GamePresenceService();
+
+  const expectedState = {
+    gameId: 'game-1',
+    phase: 'DISCUSSION',
+  };
+
+  const gameService = {
+    getPlayerState: vi.fn().mockResolvedValue(expectedState),
+
+    reconnectPlayer: vi.fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Database unavailable'), {
+          code: 'P1001',
+        }),
+      )
+      .mockResolvedValueOnce(expectedState),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  const result = await lifecycle.reconnect(
+    socket,
+    'game-1',
+    42,
+  );
+
+  // First attempt fails, second attempt succeeds.
+  expect(gameService.reconnectPlayer).toHaveBeenCalledTimes(2);
+
+  // The game state is returned to the caller.
+  expect(result).toEqual(expectedState);
+
+  // Alice's socket remains bound after successful recovery.
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(true);
+});
+it('removes a new socket binding when reconnect retries are exhausted', async () => {
+  const presence = new GamePresenceService();
+
+  const databaseError = Object.assign(
+    new Error('Database unavailable'),
+    { code: 'P1001' },
+  );
+
+  const gameService = {
+    getPlayerState: vi.fn().mockResolvedValue({
+      gameId: 'game-1',
+      phase: 'DISCUSSION',
+    }),
+    reconnectPlayer: vi.fn().mockRejectedValue(databaseError),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  await expect(
+    lifecycle.reconnect(socket, 'game-1', 42),
+  ).rejects.toThrow('Database unavailable');
+
+  expect(gameService.reconnectPlayer).toHaveBeenCalledTimes(3);
+
+  // The failed reconnect must not leave a stale binding.
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(false);
+});
+it('cancels reconnect retries after a player departs', async () => {
+  const presence = new GamePresenceService();
+  const gameEvents = new GameEventsService();
+
+  const state = {
+    gameId: 'game-1',
+    phase: 'DISCUSSION',
+  };
+
+  const gameService = {
+    getPlayerState: vi.fn().mockResolvedValue(state),
+    reconnectPlayer: vi.fn().mockImplementation(async () => {
+      // Simulate M1 publishing a departure while
+      // the first reconnect attempt is in progress.
+      await gameEvents.publish({
+        name: 'game.player_updated',
+        roomId: 'room-1',
+        payload: {
+          gameId: 'game-1',
+          userId: 42,
+          participationStatus: 'DEPARTED',
+        },
+      });
+
+      throw Object.assign(
+        new Error('Database unavailable'),
+        { code: 'P1001' },
+      );
+    }),
+  } as unknown as GameService;
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService,
+    presence,
+    {} as PrismaService,
+    gameEvents,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  try {
+    await expect(
+      lifecycle.reconnect(socket, 'game-1', 42),
+    ).rejects.toThrow('GAME_PRESENCE_INVALIDATED');
+
+    // Departure invalidates the binding, so the retry must stop.
+    expect(gameService.reconnectPlayer).toHaveBeenCalledTimes(1);
+
+    expect(
+      presence.isBound('alice-socket', 'game-1', 42),
+    ).toBe(false);
+  } finally {
+    lifecycle.onModuleDestroy();
+  }
+});
 
 });
