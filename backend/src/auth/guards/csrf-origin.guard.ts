@@ -18,7 +18,7 @@ export class CsrfOriginGuard implements CanActivate {
     const origin = process.env.APP_ORIGIN;
 
     if (!origin) {
-      throw new Error('APP_ORIGIN doit être définie');
+      throw new Error('APP_ORIGIN must be defined');
     }
 
     let parsed: URL;
@@ -26,7 +26,7 @@ export class CsrfOriginGuard implements CanActivate {
     try {
       parsed = new URL(origin);
     } catch {
-      throw new Error('APP_ORIGIN doit être une URL valide');
+      throw new Error('APP_ORIGIN must be a valid URL');
     }
 
     if (
@@ -34,7 +34,7 @@ export class CsrfOriginGuard implements CanActivate {
       parsed.origin !== origin
     ) {
       throw new Error(
-        'APP_ORIGIN doit être une origine HTTPS sans chemin ni slash final',
+        'APP_ORIGIN must be an HTTPS origin without a path or trailing slash',
       );
     }
 
@@ -53,7 +53,7 @@ export class CsrfOriginGuard implements CanActivate {
     }
 
     if (req.headers.origin !== this.trustedOrigin) {
-      throw new ForbiddenException('Origine de la requête refusée');
+      throw new ForbiddenException('Request origin not allowed');
     }
 
     return true;

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { toPublicUser } from './public-user.mapper.js';
 
 describe('toPublicUser', () => {
-  it('retourne uniquement les champs publics', () => {
+  it('returns only public fields', () => {
     const user = {
       id: 1,
       username: 'simo_04',

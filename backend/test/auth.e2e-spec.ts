@@ -23,7 +23,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
 
-describe('Authentication — parcours complet', () => {
+describe('Authentication — complete flow', () => {
   let app: INestApplication<App> | undefined;
   let prisma: PrismaService;
   let databaseVerified = false;
@@ -45,7 +45,7 @@ describe('Authentication — parcours complet', () => {
       new URL(connectionString).pathname !== `/${TEST_DATABASE}`
     ) {
         throw new Error(
-        'Tests refusés : DATABASE_URL doit cibler transcendence_test',
+        'Tests refused: DATABASE_URL must target transcendence_test',
         );
     }
 
@@ -81,7 +81,7 @@ describe('Authentication — parcours complet', () => {
     `;
 
     if (rows[0]?.name !== TEST_DATABASE) {
-      throw new Error('La connexion ne cible pas la base de test');
+      throw new Error('The connection does not target the test database');
     }
 
     databaseVerified = true;
@@ -108,9 +108,9 @@ describe('Authentication — parcours complet', () => {
     }
   }, 30_000);
 
-  it('inscription → connexion → profil → déconnexion → accès refusé', async () => {
+  it('registers, logs in, reads the profile, logs out, and denies access', async () => {
     if (!app) {
-      throw new Error('Application de test non initialisée');
+      throw new Error('Test application is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -166,7 +166,7 @@ describe('Authentication — parcours complet', () => {
       .expect(200);
 
     expect(login.body).toEqual({
-      message: 'Connexion réussie',
+      message: 'Login successful',
     });
 
     const rawCookies = login.headers['set-cookie'];
@@ -181,7 +181,7 @@ describe('Authentication — parcours complet', () => {
     );
 
     if (!sessionHeader) {
-      throw new Error('Cookie de session absent');
+      throw new Error('Session cookie is missing');
     }
 
     expect(sessionHeader).toMatch(/;\s*HttpOnly/i);
@@ -244,9 +244,9 @@ describe('Authentication — parcours complet', () => {
   }, 30_000);
 
 
-  it('un utilisateur modifie uniquement son propre profil', async () => {
+  it('a user can modify only their own profile', async () => {
     if (!app || !databaseVerified) {
-      throw new Error('Application ou base de test non initialisée');
+      throw new Error('Test application or database is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -289,7 +289,7 @@ describe('Authentication — parcours complet', () => {
       );
 
       if (!sessionHeader) {
-        throw new Error('Cookie de session absent');
+        throw new Error('Session cookie is missing');
       }
 
       return sessionHeader.split(';')[0]!;
@@ -411,9 +411,9 @@ describe('Authentication — parcours complet', () => {
     }
   }, 30_000);
 
-  it('valide strictement les avatars prédéfinis à l’inscription', async () => {
+    it('strictly validates predefined avatars during registration', async () => {
     if (!app || !databaseVerified) {
-      throw new Error('Application ou base de test non initialisée');
+      throw new Error('Test application or database is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -472,9 +472,9 @@ describe('Authentication — parcours complet', () => {
       });
     }
   }, 30_000);
-    it('valide displayName à l’inscription et à la modification', async () => {
+  it('validates displayName during registration and updates', async () => {
     if (!app || !databaseVerified) {
-      throw new Error('Application ou base de test non initialisée');
+      throw new Error('Test application or database is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -549,7 +549,7 @@ describe('Authentication — parcours complet', () => {
       );
 
       if (!sessionHeader) {
-        throw new Error('Cookie de session absent');
+      throw new Error('Session cookie is missing');
       }
 
       const sessionCookie = sessionHeader.split(';')[0]!;
@@ -632,9 +632,9 @@ describe('Authentication — parcours complet', () => {
     }
   }, 30_000);
 
-    it('normalise displayName et respecte son unicité sans distinction de casse', async () => {
+    it('normalizes displayName and enforces case-insensitive uniqueness', async () => {
     if (!app || !databaseVerified) {
-      throw new Error('Application ou base de test non initialisée');
+      throw new Error('Test application or database is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -731,7 +731,7 @@ describe('Authentication — parcours complet', () => {
       );
 
       if (!sessionHeader) {
-        throw new Error('Cookie de session absent');
+      throw new Error('Session cookie is missing');
       }
 
       const sessionCookie = sessionHeader.split(';')[0]!;
