@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RoomsService } from '../rooms/rooms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -15,6 +15,7 @@ import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import type { RoomEvent } from './events/room-events.types.js';
 import { GameService } from '../game/game.service.js';
 import { GameEventsService } from '../game/game-events.service.js';
+import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
 
 describe('RoomsService', () => {
   let roomsService: RoomsService;
@@ -32,6 +33,7 @@ describe('RoomsService', () => {
     room: {
       findUnique: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
     roomPlayer: {
@@ -41,12 +43,37 @@ describe('RoomsService', () => {
       create: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
     };
+    vote: {
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
+    clue: {
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
+    gameRound: {
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
+    gamePlayer: {
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
+    game: {
+      findUnique: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
   };
   let roomFindUniqueMock: ReturnType<typeof vi.fn>;
   let roomPlayerDeleteMock: ReturnType<typeof vi.fn>;
   let roomDeleteMock: ReturnType<typeof vi.fn>;
+  let roomDeleteManyMock: ReturnType<typeof vi.fn>;
   let roomUpdateMock: ReturnType<typeof vi.fn>;
+  let roomUpdateManyMock: ReturnType<typeof vi.fn>;
+  let voteDeleteManyMock: ReturnType<typeof vi.fn>;
+  let clueDeleteManyMock: ReturnType<typeof vi.fn>;
+  let gameRoundDeleteManyMock: ReturnType<typeof vi.fn>;
+  let gamePlayerDeleteManyMock: ReturnType<typeof vi.fn>;
+  let gameDeleteManyMock: ReturnType<typeof vi.fn>;
+  let txGameFindUniqueMock: ReturnType<typeof vi.fn>;
   let roomEventsPublisher: RoomEventsPublisher;
+  let gameEventsService: GameEventsService;
   let gameStartMock: ReturnType<typeof vi.fn>;
   let gameLeaveMock: ReturnType<typeof vi.fn>;
 
@@ -62,7 +89,15 @@ describe('RoomsService', () => {
     roomFindUniqueMock = vi.fn();
     roomPlayerDeleteMock = vi.fn();
     roomDeleteMock = vi.fn();
+    roomDeleteManyMock = vi.fn();
     roomUpdateMock = vi.fn();
+    roomUpdateManyMock = vi.fn();
+    voteDeleteManyMock = vi.fn().mockResolvedValue({ count: 0 });
+    clueDeleteManyMock = vi.fn().mockResolvedValue({ count: 0 });
+    gameRoundDeleteManyMock = vi.fn().mockResolvedValue({ count: 0 });
+    gamePlayerDeleteManyMock = vi.fn().mockResolvedValue({ count: 0 });
+    gameDeleteManyMock = vi.fn().mockResolvedValue({ count: 0 });
+    txGameFindUniqueMock = vi.fn();
     gameStartMock = vi.fn().mockResolvedValue({
       gameId: '00000000-0000-4000-8000-000000000099',
       roomId: '00000000-0000-4000-8000-000000000001',
@@ -76,6 +111,7 @@ describe('RoomsService', () => {
       room: {
         findUnique: roomFindUniqueMock,
         delete: roomDeleteMock,
+        deleteMany: roomDeleteManyMock,
         update: roomUpdateMock,
       },
       roomPlayer: {
@@ -84,6 +120,22 @@ describe('RoomsService', () => {
         count: roomPlayerCountMock,
         create: roomPlayerCreateMock,
         delete: roomPlayerDeleteMock,
+      },
+      vote: {
+        deleteMany: voteDeleteManyMock,
+      },
+      clue: {
+        deleteMany: clueDeleteManyMock,
+      },
+      gameRound: {
+        deleteMany: gameRoundDeleteManyMock,
+      },
+      gamePlayer: {
+        deleteMany: gamePlayerDeleteManyMock,
+      },
+      game: {
+        findUnique: txGameFindUniqueMock,
+        deleteMany: gameDeleteManyMock,
       },
     };
     gameLeaveMock = vi.fn().mockResolvedValue({});
@@ -111,6 +163,7 @@ describe('RoomsService', () => {
               findMany: findManyMock,
               findUnique: findUniqueMock,
               create: createMock,
+              updateMany: roomUpdateManyMock,
             },
 
             roomPlayer: {
@@ -124,6 +177,7 @@ describe('RoomsService', () => {
     roomsService = moduleRef.get<RoomsService>(RoomsService);
     roomEventsPublisher =
       moduleRef.get<RoomEventsPublisher>(RoomEventsPublisher);
+    gameEventsService = moduleRef.get<GameEventsService>(GameEventsService);
   });
 
   describe('findAll', () => {
@@ -1418,6 +1472,60 @@ describe('RoomsService', () => {
       expect(roomUpdateMock).not.toHaveBeenCalled();
     });
 
+    it('should notify GameService before removing a player from an IN_GAME room', async () => {
+      const gameId = 'game-123';
+
+      findUniqueMock.mockResolvedValueOnce({
+        id: roomId,
+        status: 'IN_GAME',
+        game: { id: gameId },
+      });
+
+      const callOrder: string[] = [];
+
+      gameLeaveMock.mockImplementation(async () => {
+        callOrder.push('leaveGame');
+        return {};
+      });
+
+      transactionMock.mockImplementationOnce(async (callback) => {
+        callOrder.push('transaction');
+        return callback(txMock);
+      });
+
+      const publishLeftSpy = vi.spyOn(roomEventsPublisher, 'publishPlayerLeft');
+
+      await roomsService.leaveRoom(roomId, playerId);
+
+      expect(gameLeaveMock).toHaveBeenCalledWith(gameId, playerId);
+      expect(callOrder).toEqual(['leaveGame', 'transaction']);
+      expect(publishLeftSpy).toHaveBeenCalledWith({
+        roomId,
+        playerId,
+      });
+    });
+
+    it('should not remove room membership when GameService rejects the departure', async () => {
+      const gameId = 'game-123';
+      const gameError = new Error('Game departure failed');
+
+      findUniqueMock.mockResolvedValueOnce({
+        id: roomId,
+        status: 'IN_GAME',
+        game: { id: gameId },
+      });
+
+      gameLeaveMock.mockRejectedValueOnce(gameError);
+
+      await expect(roomsService.leaveRoom(roomId, playerId)).rejects.toThrow(
+        'Game departure failed',
+      );
+
+      expect(gameLeaveMock).toHaveBeenCalledWith(gameId, playerId);
+      expect(transactionMock).not.toHaveBeenCalled();
+      expect(roomPlayerDeleteMock).not.toHaveBeenCalled();
+    });
+
     it('should reject a non-member before notifying the game service', async () => {
       findUniqueMock.mockResolvedValueOnce({
         id: roomId,
@@ -1468,6 +1576,341 @@ describe('RoomsService', () => {
       await expect(roomsService.leaveRoom(roomId, playerId)).rejects.toThrow(
         ServiceUnavailableException,
       );
+    });
+
+    it('should delete an empty WAITING room that has no Game', async () => {
+      roomPlayerCountMock.mockResolvedValue(0);
+      roomFindUniqueMock.mockReset().mockResolvedValueOnce({
+        id: roomId,
+        hostId,
+        status: 'WAITING',
+        game: null,
+      });
+
+      const result = await roomsService.leaveRoom(roomId, playerId);
+
+      expect(result).toEqual({ roomDeleted: true });
+      expect(roomDeleteMock).toHaveBeenCalledWith({
+        where: { id: roomId },
+      });
+      expect(voteDeleteManyMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('should delete FINISHED game data in foreign-key order and Game before Room', async () => {
+      const gameId = 'game-finished-1';
+      const deletionOrder: string[] = [];
+
+      findUniqueMock.mockResolvedValue({
+        id: roomId,
+        status: 'FINISHED',
+        game: { id: gameId },
+      });
+
+      roomFindUniqueMock.mockReset().mockResolvedValueOnce({
+        id: roomId,
+        hostId,
+        status: 'FINISHED',
+        game: { id: gameId, phase: 'FINISHED' },
+      });
+
+      roomPlayerCountMock.mockResolvedValue(0);
+
+      voteDeleteManyMock.mockImplementation(async () => {
+        deletionOrder.push('vote');
+        return { count: 2 };
+      });
+      clueDeleteManyMock.mockImplementation(async () => {
+        deletionOrder.push('clue');
+        return { count: 2 };
+      });
+      gameRoundDeleteManyMock.mockImplementation(async () => {
+        deletionOrder.push('gameRound');
+        return { count: 1 };
+      });
+      gamePlayerDeleteManyMock.mockImplementation(async () => {
+        deletionOrder.push('gamePlayer');
+        return { count: 3 };
+      });
+      gameDeleteManyMock.mockImplementation(async () => {
+        deletionOrder.push('game');
+        return { count: 1 };
+      });
+      roomDeleteMock.mockImplementation(async () => {
+        deletionOrder.push('room');
+        return {};
+      });
+
+      const result = await roomsService.leaveRoom(roomId, playerId);
+
+      expect(result).toEqual({ roomDeleted: true });
+      expect(deletionOrder).toEqual([
+        'vote',
+        'clue',
+        'gameRound',
+        'gamePlayer',
+        'game',
+        'room',
+      ]);
+      expect(voteDeleteManyMock).toHaveBeenCalledWith({
+        where: { round: { gameId } },
+      });
+      expect(clueDeleteManyMock).toHaveBeenCalledWith({
+        where: { round: { gameId } },
+      });
+      expect(gameRoundDeleteManyMock).toHaveBeenCalledWith({
+        where: { gameId },
+      });
+      expect(gamePlayerDeleteManyMock).toHaveBeenCalledWith({
+        where: { gameId },
+      });
+      expect(gameDeleteManyMock).toHaveBeenCalledWith({
+        where: { id: gameId },
+      });
+      expect(roomDeleteMock).toHaveBeenCalledWith({
+        where: { id: roomId },
+      });
+      expect(deletionOrder.indexOf('game')).toBeLessThan(
+        deletionOrder.indexOf('room'),
+      );
+    });
+
+    it('should roll back finished-game cleanup when a child deletion fails', async () => {
+      const gameId = 'game-finished-2';
+
+      findUniqueMock.mockResolvedValue({
+        id: roomId,
+        status: 'FINISHED',
+        game: { id: gameId },
+      });
+
+      roomFindUniqueMock.mockReset().mockResolvedValueOnce({
+        id: roomId,
+        hostId,
+        status: 'FINISHED',
+        game: { id: gameId, phase: 'FINISHED' },
+      });
+
+      roomPlayerCountMock.mockResolvedValue(0);
+      clueDeleteManyMock.mockRejectedValueOnce(
+        new Error('clue deletion failed'),
+      );
+
+      await expect(roomsService.leaveRoom(roomId, playerId)).rejects.toThrow(
+        'clue deletion failed',
+      );
+
+      expect(voteDeleteManyMock).toHaveBeenCalledTimes(1);
+      expect(gameRoundDeleteManyMock).not.toHaveBeenCalled();
+      expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it('should not delete an IN_GAME room or its Game when a player leaves', async () => {
+      const gameId = 'game-active';
+
+      findUniqueMock.mockResolvedValue({
+        id: roomId,
+        status: 'IN_GAME',
+        game: { id: gameId },
+      });
+
+      roomFindUniqueMock
+        .mockReset()
+        .mockResolvedValueOnce({
+          id: roomId,
+          hostId,
+          status: 'IN_GAME',
+          game: { id: gameId, phase: 'CLUE_SUBMISSION' },
+        })
+        .mockResolvedValueOnce(updatedRoom);
+
+      roomPlayerCountMock.mockResolvedValue(2);
+
+      await roomsService.leaveRoom(roomId, playerId);
+
+      expect(gameLeaveMock).toHaveBeenCalledWith(gameId, playerId);
+      expect(roomDeleteMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('should preserve a WAITING room when players remain', async () => {
+      roomPlayerCountMock.mockResolvedValue(2);
+
+      const result = await roomsService.leaveRoom(roomId, playerId);
+
+      expect(result.roomDeleted).toBe(false);
+      expect(roomDeleteMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onGameEnded', () => {
+    const roomId = '550e8400-e29b-41d4-a716-446655440000';
+    const gameId = '00000000-0000-4000-8000-000000000099';
+
+    const result: GameFinalResult = {
+      gameId,
+      roomId,
+      status: 'FINISHED',
+      winner: 'DETECTIVES',
+      reason: null,
+      endedAt: '2026-12-08T12:00:00.000Z',
+    };
+
+    it('publishes room.finished and cleans up the terminal game and room', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'FINISHED',
+        roomId,
+      });
+
+      roomDeleteManyMock.mockResolvedValue({ count: 1 });
+
+      const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
+
+      await roomsService.onGameEnded(result);
+
+      expect(roomUpdateManyMock).toHaveBeenCalledWith({
+        where: {
+          id: roomId,
+          status: 'IN_GAME',
+        },
+        data: {
+          status: 'FINISHED',
+        },
+      });
+
+      expect(publishSpy).toHaveBeenCalledWith({
+        roomId,
+        gameId,
+        status: 'FINISHED',
+        winner: 'DETECTIVES',
+        reason: null,
+        endedAt: result.endedAt,
+      });
+
+      expect(voteDeleteManyMock).toHaveBeenCalledWith({
+        where: { round: { gameId } },
+      });
+
+      expect(clueDeleteManyMock).toHaveBeenCalledWith({
+        where: { round: { gameId } },
+      });
+
+      expect(gameRoundDeleteManyMock).toHaveBeenCalledWith({
+        where: { gameId },
+      });
+
+      expect(gamePlayerDeleteManyMock).toHaveBeenCalledWith({
+        where: { gameId },
+      });
+
+      expect(gameDeleteManyMock).toHaveBeenCalledWith({
+        where: { id: gameId },
+      });
+
+      expect(roomDeleteManyMock).toHaveBeenCalledWith({
+        where: {
+          id: roomId,
+          status: 'FINISHED',
+        },
+      });
+    });
+
+    it('does not publish room.finished twice for duplicate notifications', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 0 });
+
+      const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+      await roomsService.onGameEnded(result);
+
+      expect(publishSpy).not.toHaveBeenCalled();
+      expect(queryRawMock).toHaveBeenCalledTimes(1);
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up a game that is not terminal', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'CLUE_SUBMISSION',
+        roomId,
+      });
+
+      await roomsService.onGameEnded(result);
+
+      expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up when the room is not FINISHED', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'IN_GAME' });
+
+      await roomsService.onGameEnded(result);
+
+      expect(txGameFindUniqueMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up when the game belongs to another room', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'FINISHED',
+        roomId: 'another-room-id',
+      });
+
+      await roomsService.onGameEnded(result);
+
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the room no longer exists', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([]);
+
+      await roomsService.onGameEnded(result);
+
+      expect(txGameFindUniqueMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+
+    it('does not process a non-terminal game result', async () => {
+      const nonTerminalResult = {
+        ...result,
+        status: 'IN_PROGRESS',
+      } as unknown as GameFinalResult;
+
+      await roomsService.onGameEnded(nonTerminalResult);
+
+      expect(roomUpdateManyMock).not.toHaveBeenCalled();
+      expect(queryRawMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
     });
   });
 });
