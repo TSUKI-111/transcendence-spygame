@@ -15,13 +15,13 @@ export class SessionAuthGuard implements CanActivate {
     const token: unknown = req.cookies?.['__Host-spygame_session'];
 
     if (typeof token !== 'string') {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     const user = await this.sessions.validate(token);
 
     if (!user) {
-      throw new UnauthorizedException('Session invalide ou expirée');
+      throw new UnauthorizedException('Invalid or expired session');
     }
 
     req.user = user;

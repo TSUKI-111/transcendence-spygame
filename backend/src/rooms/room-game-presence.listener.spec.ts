@@ -39,12 +39,13 @@ describe('RoomGamePresenceListener', () => {
     } as unknown as Server;
 
     const bindStartedGameSocket = vi.fn().mockResolvedValue(undefined);
+    const reconcileStartedGameParticipants = vi.fn().mockResolvedValue(undefined);
 
     const listener = new RoomGamePresenceListener(
       {} as RoomEventsPublisher,
       { get: () => server } as SocketServerRef,
       {
-        bindStartedGameSocket,
+        bindStartedGameSocket, reconcileStartedGameParticipants
       } as unknown as GamePresenceLifecycleService,
     );
 
@@ -95,12 +96,13 @@ describe('RoomGamePresenceListener', () => {
     } as unknown as Server;
 
     const bindStartedGameSocket = vi.fn();
+    const reconcileStartedGameParticipants = vi.fn().mockResolvedValue(undefined);
 
     const listener = new RoomGamePresenceListener(
       {} as RoomEventsPublisher,
       { get: () => server } as SocketServerRef,
       {
-        bindStartedGameSocket,
+        bindStartedGameSocket, reconcileStartedGameParticipants
       } as unknown as GamePresenceLifecycleService,
     );
 
@@ -137,12 +139,13 @@ describe('RoomGamePresenceListener', () => {
     } as unknown as Server;
 
     const bindStartedGameSocket = vi.fn();
+    const reconcileStartedGameParticipants = vi.fn().mockResolvedValue(undefined);
 
     const listener = new RoomGamePresenceListener(
       {} as RoomEventsPublisher,
       { get: () => server } as SocketServerRef,
       {
-        bindStartedGameSocket,
+        bindStartedGameSocket, reconcileStartedGameParticipants
       } as unknown as GamePresenceLifecycleService,
     );
 
@@ -155,5 +158,42 @@ describe('RoomGamePresenceListener', () => {
     });
 
     expect(bindStartedGameSocket).not.toHaveBeenCalled();
+  });
+  it('reconciles the full roster even when no sockets are connected', async () => {
+    const server = {
+      sockets: {
+        adapter: {
+          rooms: new Map(),
+        },
+        sockets: new Map(),
+      },
+    } as unknown as Server;
+
+    const bindStartedGameSocket = vi.fn();
+    const reconcileStartedGameParticipants =
+      vi.fn().mockResolvedValue(undefined);
+
+    const listener = new RoomGamePresenceListener(
+      {} as RoomEventsPublisher,
+      { get: () => server } as SocketServerRef,
+      {
+        bindStartedGameSocket,
+        reconcileStartedGameParticipants,
+      } as unknown as GamePresenceLifecycleService,
+    );
+
+    await listener.bindStartedGame({
+      roomId: 'room-123',
+      gameId: 'game-123',
+      phase: 'CLUE_SUBMISSION',
+      roundNumber: 1,
+      phaseEndsAt: new Date().toISOString(),
+    });
+
+    expect(bindStartedGameSocket).not.toHaveBeenCalled();
+
+    expect(reconcileStartedGameParticipants).toHaveBeenCalledExactlyOnceWith(
+      'game-123',
+    );
   });
 });

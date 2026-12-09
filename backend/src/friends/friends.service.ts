@@ -27,10 +27,10 @@ export class FriendsService {
         });
 
         if(!freind){
-            throw new NotFoundException('Utilisateur introuvable');
+            throw new NotFoundException('User not found');
         }
         if(freind.id === userid)
-            throw new BadRequestException('Vous ne pouvez pas vous ajouter vous-même');
+            throw new BadRequestException('You cannot add yourself as a friend');
         try{
             await this.prisma.friendship.create({
                 data : {
@@ -43,10 +43,10 @@ export class FriendsService {
         } catch(error){
             if(error instanceof Prisma.PrismaClientKnownRequestError){
                 if(error.code == 'P2002'){
-                    throw new ConflictException('Une relation existe déjà avec cet utilisateur');
+                    throw new ConflictException('A friendship with this user already exists');
                 }
                 if(error.code == '2003'){
-                    throw new NotFoundException('Un utilisateur de cette relation n’existe plus');
+                    throw new NotFoundException('A user in this friendship no longer exists');
                 }
             }
             throw error;
@@ -105,7 +105,7 @@ export class FriendsService {
         });
         
         if(result.count === 0) {
-            throw new NotFoundException('Amitié introuvable');
+            throw new NotFoundException('Friendship not found');
         }
     }
 }

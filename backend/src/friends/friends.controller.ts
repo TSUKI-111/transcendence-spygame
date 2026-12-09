@@ -57,7 +57,7 @@ export class FriendsController {
       friendId < 1 ||
       friendId > 2_147_483_647
     ) {
-      throw new BadRequestException('Identifiant utilisateur invalide');
+      throw new BadRequestException('Invalid user ID');
     }
 
     await this.friendsService.remove(userId, friendId);
@@ -65,7 +65,7 @@ export class FriendsController {
 
   private getUserId(req: RequestWithUser): number {
     if (!req.user) {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     return req.user.id;

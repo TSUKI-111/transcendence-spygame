@@ -26,7 +26,7 @@ const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
 const COOKIE_NAME = '__Host-spygame_session';
 
-describe('Presence — confidentialité et sessions multiples', () => {
+describe('Presence — privacy and multiple sessions', () => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let socketServer: Server | undefined;
@@ -58,7 +58,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
       new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`
     ) {
       throw new Error(
-        'Tests refusés : DATABASE_URL doit cibler transcendence_test',
+        'Tests refused: DATABASE_URL must target transcendence_test',
       );
     }
 
@@ -109,7 +109,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
       socketServer = initSpy.mock.calls[0]?.[0];
 
       if (!socketServer) {
-        throw new Error('Serveur Socket.IO non initialisé');
+        throw new Error('Socket.IO server is not initialized');
       }
     } finally {
       initSpy.mockRestore();
@@ -123,7 +123,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
     `;
 
     if (rows[0]?.name !== TEST_DATABASE) {
-      throw new Error('La connexion ne cible pas la base de test');
+      throw new Error('The connection does not target the test database');
     }
 
     databaseVerified = true;
@@ -167,7 +167,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
     const id: unknown = response.body.id;
 
     if (typeof id !== 'number' || !Number.isInteger(id)) {
-      throw new Error('Identifiant utilisateur invalide');
+      throw new Error('Invalid user ID');
     }
 
     return id;
@@ -193,7 +193,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
     );
 
     if (!header) {
-      throw new Error('Cookie de session absent');
+      throw new Error('Session cookie is missing');
     }
 
     return header.split(';')[0]!;
@@ -220,7 +220,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         client.disconnect();
-        reject(new Error('Délai de connexion dépassé'));
+        reject(new Error('Connection timed out'));
       }, 5_000);
 
       client.once('connect', () => {
@@ -266,7 +266,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
       .expect(200);
   }
 
-  it('suit les sockets par session et expose uniquement les amis', async () => {
+  it('tracks sockets per session and exposes only friends', async () => {
     const idA = await register(accountA);
     const idB = await register(accountB);
     await register(accountC);
@@ -283,7 +283,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
       .get('/friends/presence')
       .expect(401);
 
-    await expect(connect()).rejects.toThrow('Connexion non autorisée');
+    await expect(connect()).rejects.toThrow('Unauthorized connection');
 
     await request(baseUrl)
       .post('/friends')
@@ -346,7 +346,7 @@ describe('Presence — confidentialité et sessions multiples', () => {
       .expect(401);
 
     await expect(connect(cookieB1)).rejects.toThrow(
-      'Connexion non autorisée',
+      'Unauthorized connection',
     );
 
     expect(b2.connected).toBe(true);

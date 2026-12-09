@@ -1,4 +1,4 @@
-import { ForbiddenException, OnModuleDestroy } from '@nestjs/common';
+import { ForbiddenException, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -14,9 +14,9 @@ import { SocketServerRef } from './socket-server-ref.service.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
+import type { RoomPlayerLeftPayload } from './events/room-events.types.js';
 import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
 import { RoomsService } from './rooms.service.js';
-import { Logger } from '@nestjs/common';
 import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
 
 @WebSocketGateway({
@@ -27,7 +27,7 @@ import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.se
 })
 export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
   private subscription?: Subscription;
-  private readonly logger = new Logger();
+  private readonly logger = new Logger(RoomGateway.name);
 
   constructor(
     private readonly roomEventsPublisher: RoomEventsPublisher,
@@ -44,7 +44,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
         () => next(),
-        () => next(new Error('Connexion non autorisée')),
+        () => next(new Error('Unauthorized connection')),
       );
     });
 
@@ -52,7 +52,33 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     this.subscription = this.roomEventsPublisher.events$.subscribe(
       ({ event, payload }) => {
         server.to(payload.roomId).emit(event, payload);
+
+        if (event === 'room.player_left') {
+          void this.removeDepartedPlayerSockets(server, payload).catch(
+            (error: unknown) => {
+              this.logger.error(
+                'Failed to remove departed player sockets from room',
+                error instanceof Error ? error.stack : String(error),
+              );
+            },
+          );
+        }
       },
+    );
+  }
+
+  private async removeDepartedPlayerSockets(
+    server: Server,
+    payload: RoomPlayerLeftPayload,
+  ): Promise<void> {
+    const sockets = await server.in(payload.roomId).fetchSockets();
+    const departingSockets = sockets.filter((socket) => {
+      const user = socket.data.user as AuthenticatedUser | undefined;
+      return user?.id === payload.playerId;
+    });
+
+    await Promise.all(
+      departingSockets.map(async (socket) => socket.leave(payload.roomId)),
     );
   }
 
@@ -65,7 +91,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     const user = (client.data as { user?: AuthenticatedUser }).user;
 
     if (!user || !Number.isInteger(user.id)) {
-      throw new WsException('Connexion requise');
+      throw new WsException('Authentication required');
     }
 
     // M4: only room members are allowed to join the Socket.IO room.
@@ -73,7 +99,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
       await this.roomsService.verifyPlayerMembership(dto.roomId, user.id);
     } catch (error) {
       if (error instanceof ForbiddenException) {
-        throw new WsException('Accès refusé à cette room');
+        throw new WsException('Access to this room denied');
       }
 
       throw error;

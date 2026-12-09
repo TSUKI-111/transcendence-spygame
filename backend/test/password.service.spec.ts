@@ -4,7 +4,7 @@ import { PasswordService } from '../src/auth/password.service.js';
 describe('PasswordService', () => {
   const service = new PasswordService();
 
-  it('utilise Argon2id avec un sel différent pour chaque hachage', async () => {
+  it('uses Argon2id with a different salt for each hash', async () => {
     const password = 'Une phrase secrete pour tester';
 
     const firstHash = await service.hash(password);
