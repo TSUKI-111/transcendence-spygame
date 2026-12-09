@@ -88,6 +88,7 @@ describe('RoomsController (e2e)', () => {
           provide: GameEventsService,
           useValue: {
             subscribe: vi.fn(() => vi.fn()),
+            publish: vi.fn().mockResolvedValue(undefined),
           },
         },
       ],
