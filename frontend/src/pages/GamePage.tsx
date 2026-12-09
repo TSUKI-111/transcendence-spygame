@@ -10,6 +10,7 @@ import { avatarSrc } from "../avatars";
 import type { ServerPhase, GamePlayerView, Room } from "../types/game";
 import { useGame } from "../hooks/useGame";
 import { useEffect, useState } from "react";
+import { socket } from "../socket";
 
 export type Phase = "ROLE" | ServerPhase | "RESULT";
 const phases: Phase[] = [
@@ -55,9 +56,11 @@ export default function GamePage() {
     try {
       await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
     } catch {
+      socket.disconnect(); socket.connect();
       navigate("/play");
       return;
     }
+    socket.disconnect(); socket.connect();
     navigate("/play");
   }
 

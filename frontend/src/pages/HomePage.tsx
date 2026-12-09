@@ -14,9 +14,12 @@ import { HowToPlay } from "../components/Howtoplay";
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { user, loading } = useAuth();
 
-const { user, loading } = useAuth();
 
+  const [openModal, setOpenModal] = useState<
+    "how" | "terms" | "privacy" | null
+  >(null);
 if (loading) {
   return <div>Loading...</div>;
 }
@@ -26,9 +29,7 @@ if (user) {
 }
 
 
-  const [openModal, setOpenModal] = useState<
-    "how" | "terms" | "privacy" | null
-  >(null);
+  
   return (
     <div
       className="flex flex-col min-h-screen bg-slate-950 text-white bg-cover bg-center bg-no-repeat"

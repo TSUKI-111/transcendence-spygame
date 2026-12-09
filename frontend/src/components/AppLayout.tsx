@@ -65,14 +65,14 @@ export default function AppLayout() {
           ))}
         </nav>
         <button
-          onClick={handleLogout}
+          onClick={() => { if (!isInLobby) handleLogout(); }}
           className="shrink-0 rounded-lg px-2 py-2 text-sm text-slate-300 bg-fuchsia-900 hover:bg-rose-800 md:mt-auto md:px-3 md:text-left"
         >
           Logout
         </button>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1">
+        <div className="flex flex-1 flex-col">
           <Outlet />
         </div>
         {!isInLobby && <Footer />}
