@@ -8,7 +8,7 @@ export class AddFriendDto {
   @IsString()
   @Length(3, 30)
   @Matches(/^[a-zA-Z0-9_]+$/, {
-    message: 'username : lettres, chiffres et underscore uniquement',
+    message: 'username: letters, numbers, and underscores only',
   })
   username!: string;
 }

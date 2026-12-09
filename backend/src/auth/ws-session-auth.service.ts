@@ -18,14 +18,14 @@ export class WsSessionAuthService {
     const origin = process.env.APP_ORIGIN;
 
     if (!origin) {
-      throw new Error('APP_ORIGIN doit être définie');
+      throw new Error('APP_ORIGIN must be defined');
     }
 
     const parsed = new URL(origin);
 
     if (parsed.protocol !== 'https:' || parsed.origin !== origin) {
       throw new Error(
-        'APP_ORIGIN doit être une origine HTTPS sans chemin ni slash final',
+        'APP_ORIGIN must be an HTTPS origin without a path or trailing slash',
       );
     }
 
@@ -36,7 +36,7 @@ export class WsSessionAuthService {
     delete socket.data.user;
 
     if (socket.handshake.headers.origin !== this.trustedOrigin) {
-      throw new Error('Origine de la connexion refusée');
+      throw new Error('Connection origin not allowed');
     }
 
     const token = this.readSessionCookie(
@@ -44,7 +44,7 @@ export class WsSessionAuthService {
     );
 
     if (!token || !TOKEN_PATTERN.test(token)) {
-      throw new Error('Session absente ou invalide');
+      throw new Error('Missing or invalid session');
     }
 
     const tokenHash = createHash('sha256')
@@ -90,13 +90,13 @@ export class WsSessionAuthService {
         registration.isRevoked() ||
         socket.conn.readyState !== 'open'
       ) {
-        throw new Error('Session invalide ou expirée');
+        throw new Error('Invalid or expired session');
       }
 
       const expiresAt = session.expiresAt.getTime();
 
       if (expiresAt <= Date.now()) {
-        throw new Error('Session invalide ou expirée');
+        throw new Error('Invalid or expired session');
       }
 
       socket.data.user = session.user;

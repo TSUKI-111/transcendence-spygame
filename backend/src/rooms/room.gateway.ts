@@ -44,7 +44,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
         () => next(),
-        () => next(new Error('Connexion non autorisée')),
+        () => next(new Error('Unauthorized connection')),
       );
     });
 
@@ -91,7 +91,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     const user = (client.data as { user?: AuthenticatedUser }).user;
 
     if (!user || !Number.isInteger(user.id)) {
-      throw new WsException('Connexion requise');
+      throw new WsException('Authentication required');
     }
 
     // M4: only room members are allowed to join the Socket.IO room.
@@ -99,7 +99,7 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
       await this.roomsService.verifyPlayerMembership(dto.roomId, user.id);
     } catch (error) {
       if (error instanceof ForbiddenException) {
-        throw new WsException('Accès refusé à cette room');
+        throw new WsException('Access to this room denied');
       }
 
       throw error;
