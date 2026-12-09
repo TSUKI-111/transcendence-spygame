@@ -30,7 +30,7 @@ export class PresenceController {
     @Req() req: RequestWithUser,
   ): Promise<FriendPresence[]> {
     if (!req.user) {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     const userId = req.user.id;

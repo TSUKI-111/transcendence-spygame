@@ -69,7 +69,7 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ) {
     if (!req.user) {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     return this.authService.updateProfile(req.user.id, dto);
