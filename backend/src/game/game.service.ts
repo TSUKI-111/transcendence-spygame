@@ -394,6 +394,45 @@ export class GameService
 		return (player.participationStatus === "ACTIVE" || player.participationStatus === "ELIMINATED");
 	}
 
+	async getGamePresenceParticipantIds(gameId: string): Promise<number[]>
+	{
+		const game = await this.prisma.game.findUnique(
+		{
+			where:
+			{
+				id: gameId,
+			},
+			select:
+			{
+				phase: true,
+				players: {
+					where:
+					{
+						participationStatus:
+						{
+							in: ["ACTIVE", "ELIMINATED"]
+						},
+					},
+					select: 
+					{
+						userId: true,
+					},
+				},
+			},
+		});
+
+		if (!game)
+		{
+			throw new Error("GAME_NOT_FOUND");
+		}
+
+		if (game.phase === "FINISHED" || game.phase === "TERMINATED")
+		{
+			return [];
+		}
+		return game.players.map(player => player.userId);
+	}
+
 	async submitClue(gameId: string, userId: number, clue: string, nowMs?: number): Promise<AcceptedClue>
 	{
 		// Validate the clue before starting a transaction
@@ -1088,7 +1127,7 @@ export class GameService
 		}
 
 		// Make the change in a database transaction
-		const result = await this.prisma.$transaction(
+		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(
 			async tx =>
 			{
 
@@ -1149,8 +1188,8 @@ export class GameService
 					throw new Error("PLAYER_NOT_ACTIVE");
 				}
 
-				// The round is closing. Don't apply a late connection update to an expired voting round
-				if (game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
+				// Prevent active players from reconnecting after the voting deadline
+				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
 				{
 					throw new Error("ROUND_CLOSING");
 				}
@@ -1193,7 +1232,7 @@ export class GameService
 			{
 				isolationLevel: "Serializable",
 			}
-		);
+		));
 
 		// Publish only AFTER the transaction commits
 		if (result.changed)
@@ -1293,7 +1332,7 @@ export class GameService
 				throw new Error("GAME_NOT_ACTIVE");
 			}
 
-			if (player.participationStatus !== "ACTIVE")
+			if (player.participationStatus !== "ACTIVE" && player.participationStatus !== "ELIMINATED")
 			{
 				throw new Error("PLAYER_NOT_ACTIVE");
 			}
@@ -1305,7 +1344,7 @@ export class GameService
 				{
 					id: player.id,
 					gameId,
-					participationStatus: "ACTIVE",
+					participationStatus: player.participationStatus,
 				},
 				data:
 				{
@@ -1316,6 +1355,18 @@ export class GameService
 			if (updatedPlayer.count !== 1)
 			{
 				throw new Error("PLAYER_STATE_CHANGED");
+			}
+
+			// An eliminated spectator leaving does not affect gameplay
+			if (player.participationStatus === "ELIMINATED")
+			{
+				return {
+					gameId,
+					roomId: game.roomId,
+					departedUserId: userId,
+					changed: true,
+					finalResult: null,
+				};
 			}
 
 			// Count the players remaining after departure. Temporarily disconnected players are still ACTIVE until round resolution

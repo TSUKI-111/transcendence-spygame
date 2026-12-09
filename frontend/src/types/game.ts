@@ -94,9 +94,9 @@ export type GetStateResponse =
     };
 
 export type Message = {
-  id: string;
+  id: number;
   roomId: string;
-  userId: string;
+  userId: number;
   username: string;
   displayName: string;
   content: string;

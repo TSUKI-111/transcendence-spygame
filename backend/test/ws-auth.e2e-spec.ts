@@ -9,6 +9,8 @@ import request from 'supertest';
 import { io } from 'socket.io-client';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import type { Server } from 'socket.io';
+import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
+import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
 import {
   afterAll,
   beforeAll,
@@ -66,6 +68,20 @@ describe('Socket.IO authentication — real sessions', () => {
       providers: [
         RoomGateway,
         RoomEventsPublisher,
+
+        // M5: Socket.IO server reference
+        SocketServerRef,
+
+        // M5: Mock game presence lifecycle
+        {
+          provide: GamePresenceLifecycleService,
+          useValue: {
+            reconnectFromRoom: vi.fn(),
+            reconnect: vi.fn(),
+            disconnect: vi.fn(),
+          },
+        },
+
         {
           provide: RoomsService,
           useValue: {
