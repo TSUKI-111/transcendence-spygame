@@ -24,7 +24,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
 
-describe('Friends — réciprocité et isolation', () => {
+describe('Friends — reciprocity and isolation', () => {
   let app: INestApplication<App> | undefined;
   let prisma: PrismaService;
   let databaseVerified = false;
@@ -54,7 +54,7 @@ describe('Friends — réciprocité et isolation', () => {
       new URL(connectionString).pathname !== `/${TEST_DATABASE}`
     ) {
       throw new Error(
-        'Tests refusés : DATABASE_URL doit cibler transcendence_test',
+        'Tests refused: DATABASE_URL must target transcendence_test',
       );
     }
 
@@ -90,7 +90,7 @@ describe('Friends — réciprocité et isolation', () => {
     `;
 
     if (rows[0]?.name !== TEST_DATABASE) {
-      throw new Error('La connexion ne cible pas la base de test');
+      throw new Error('The connection does not target the test database');
     }
 
     databaseVerified = true;
@@ -119,9 +119,9 @@ describe('Friends — réciprocité et isolation', () => {
     }
   }, 30_000);
 
-  it('protège les listes et gère une amitié réciproque', async () => {
+  it('protects friend lists and handles reciprocal friendship', async () => {
     if (!app || !databaseVerified) {
-      throw new Error('Application ou base de test non initialisée');
+      throw new Error('Test application or database is not initialized');
     }
 
     const server = app.getHttpServer();
@@ -138,7 +138,7 @@ describe('Friends — réciprocité et isolation', () => {
       const id: unknown = registration.body.id;
 
       if (typeof id !== 'number' || !Number.isInteger(id)) {
-        throw new Error('Identifiant utilisateur invalide');
+        throw new Error('Invalid user ID');
       }
 
       const profile = {
@@ -172,7 +172,7 @@ describe('Friends — réciprocité et isolation', () => {
       );
 
       if (!sessionHeader) {
-        throw new Error('Cookie de session absent');
+        throw new Error('Session cookie is missing');
       }
 
       // Supertest utilise HTTP : cookie transmis explicitement.

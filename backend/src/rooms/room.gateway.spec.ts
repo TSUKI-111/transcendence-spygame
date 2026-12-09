@@ -119,7 +119,7 @@ gateway.afterInit(mockServer as unknown as Server);
         { roomId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b' },
         client,
       ),
-    ).rejects.toThrow('Connexion requise');
+    ).rejects.toThrow('Authentication required');
 
     expect(verifyPlayerMembership).not.toHaveBeenCalled();
     expect(client.join).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ gateway.afterInit(mockServer as unknown as Server);
         { roomId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b' },
         client,
       ),
-    ).rejects.toThrow('Accès refusé à cette room');
+    ).rejects.toThrow('Access to this room denied');
 
     expect(client.join).not.toHaveBeenCalled();
     expect(reconnectFromRoom).not.toHaveBeenCalled();

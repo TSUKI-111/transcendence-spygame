@@ -14,7 +14,7 @@ export class RequireUserGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<RequestWithUser>();
 
     if (!req.user) {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     return true;

@@ -15,7 +15,7 @@ export class RegisterDto {
   @IsString()
   @Length(3, 30)
   @Matches(/^[a-zA-Z0-9_]+$/, {
-    message: 'username : lettres, chiffres et underscore uniquement',
+    message: 'username: letters, numbers, and underscores only',
   })
   username!: string;
 
@@ -26,7 +26,7 @@ export class RegisterDto {
   )
   @IsString()
   @Length(3, 20, {
-    message: 'displayName doit contenir entre 3 et 20 caractères',
+    message: 'displayName must be between 3 and 20 characters long',
   })
   displayName!: string;
 

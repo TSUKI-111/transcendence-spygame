@@ -31,7 +31,7 @@ const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
 const COOKIE_NAME = '__Host-spygame_session';
 
-describe('Authentification Socket.IO — sessions réelles', () => {
+describe('Socket.IO authentication — real sessions', () => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let socketServer: Server;
@@ -57,7 +57,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
       new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`
     ) {
       throw new Error(
-        'Tests refusés : DATABASE_URL doit cibler transcendence_test',
+        'Tests refused: DATABASE_URL must target transcendence_test',
       );
     }
 
@@ -116,7 +116,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
       const server = initSpy.mock.calls[0]?.[0];
 
       if (!server) {
-        throw new Error('Serveur Socket.IO non initialisé');
+        throw new Error('Socket.IO server is not initialized');
       }
 
       socketServer = server;
@@ -132,7 +132,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     `;
 
     if (rows[0]?.name !== TEST_DATABASE) {
-      throw new Error('La connexion ne cible pas la base de test');
+      throw new Error('The connection does not target the test database');
     }
 
     databaseVerified = true;
@@ -194,7 +194,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     );
 
     if (!sessionHeader) {
-      throw new Error('Cookie de session absent');
+      throw new Error('Session cookie is missing');
     }
 
     return sessionHeader.split(';')[0]!;
@@ -228,7 +228,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         client.disconnect();
-        reject(new Error('Délai de connexion dépassé'));
+        reject(new Error('Connection timed out'));
       }, 5_000);
 
       client.once('connect', () => {
@@ -253,37 +253,37 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     // Un timeout ou une panne réseau ne compte pas comme
     // un refus d'authentification réussi.
     await expect(connect(cookie, origin)).rejects.toThrow(
-      'Connexion non autorisée',
+      'Unauthorized connection',
     );
   }
 
-  it('S46 — refuse une connexion sans cookie', async () => {
+  it('S46 — rejects a connection without a cookie', async () => {
     await expectRefused();
   });
 
-  it('S47 — refuse un token mal formé', async () => {
+  it('S47 — rejects a malformed token', async () => {
     await expectRefused(`${COOKIE_NAME}=abc`);
   });
 
-  it('S47 — refuse un token inconnu', async () => {
+  it('S47 — rejects an unknown token', async () => {
     const token = randomBytes(32).toString('hex');
 
     await expectRefused(`${COOKIE_NAME}=${token}`);
   });
 
-  it('refuse une origine externe avec une session valide', async () => {
+  it('rejects an external origin with a valid session', async () => {
     const cookie = await login();
 
     await expectRefused(cookie, 'https://site-externe.example');
   });
 
-  it('refuse une origine absente avec une session valide', async () => {
+  it('rejects a missing origin with a valid session', async () => {
     const cookie = await login();
 
     await expectRefused(cookie, null);
   });
 
-  it('S49 — expose la même identité que REST', async () => {
+  it('S49 — exposes the same identity as REST', async () => {
     const cookie = await login();
 
     const profile = await request(baseUrl)
@@ -306,7 +306,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     }
   });
 
-  it('S47 — refuse une session expirée', async () => {
+  it('S47 — rejects an expired session', async () => {
     const cookie = await login();
     const token = cookie.slice(`${COOKIE_NAME}=`.length);
     const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -321,7 +321,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     await expectRefused(cookie);
   });
 
-  it('refuse une nouvelle connexion après logout', async () => {
+  it('rejects a new connection after logout', async () => {
     const cookie = await login();
 
     // Vérifie d'abord que cette session fonctionne.
@@ -337,7 +337,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
     await expectRefused(cookie);
   });
 
-  it('déconnecte une socket à expiration de sa session', async () => {
+  it('disconnects a socket when its session expires', async () => {
     const cookie = await login();
     const token = cookie.slice(`${COOKIE_NAME}=`.length);
     const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -370,7 +370,7 @@ describe('Authentification Socket.IO — sessions réelles', () => {
         const timer = setTimeout(() => {
           client.off('disconnect', onDisconnect);
           reject(
-            new Error('La socket reste connectée après expiration'),
+            new Error('The socket remains connected after expiration'),
           );
         }, 8_000);
 

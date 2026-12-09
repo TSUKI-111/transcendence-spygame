@@ -49,7 +49,7 @@ export class AuthService {
         error.code === 'P2002'
       ) {
         throw new ConflictException(
-          'Pseudo, email ou nom affiché déjà utilisé',
+          'Username, email or display name already in use',
         );
       }
 
@@ -68,7 +68,7 @@ export class AuthService {
   });
 
   if (!user) {
-        throw new UnauthorizedException('Email ou mot de passe incorrect');
+        throw new UnauthorizedException('Invalid email or password');
     }
 
     const isValid = await this.passwords.verify(
@@ -77,7 +77,7 @@ export class AuthService {
     );
 
     if (!isValid) {
-        throw new UnauthorizedException('Email ou mot de passe incorrect');
+        throw new UnauthorizedException('Invalid email or password');
     }
 
        return { id: user.id };
@@ -102,7 +102,7 @@ export class AuthService {
   });
 
   if (!user) {
-    throw new UnauthorizedException('Connexion requise');
+    throw new UnauthorizedException('Authentication required');
   }
 
   return toPublicUser(user);
@@ -136,11 +136,11 @@ export class AuthService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002') {
-          throw new ConflictException('Nom affiché déjà utilisé');
+          throw new ConflictException('Display name already in use');
         }
 
         if (error.code === 'P2025') {
-          throw new UnauthorizedException('Connexion requise');
+          throw new UnauthorizedException('Authentication required');
         }
       }
 
