@@ -47,7 +47,7 @@ export class AuthController {
 
     response.setHeader('Cache-Control', 'no-store');
 
-    return { message: 'Connexion réussie' };
+    return { message: 'Login successful' };
   }
 
   @Get('me')
@@ -55,7 +55,7 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   me(@Req() req: RequestWithUser) {
     if (!req.user) {
-      throw new UnauthorizedException('Connexion requise');
+      throw new UnauthorizedException('Authentication required');
     }
 
     return this.authService.getCurrentUser(req.user.id);
@@ -93,6 +93,6 @@ export class AuthController {
       path: '/',
     });
 
-    return { message: 'Déconnexion réussie' };
+    return { message: 'Logout successful' };
   }
 }
