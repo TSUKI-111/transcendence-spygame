@@ -9,6 +9,8 @@ import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import { RoomGateway } from './room.gateway.js';
 import { ChatService } from './chat/chat.service.js';
 import { ChatGateway } from './chat/chat.gateway.js';
+import { SocketServerRef } from './socket-server-ref.service.js';
+import { RoomGamePresenceListener } from './room-game-presence.listener.js';
 
 @Module({
   imports: [AuthModule, GameModule],
@@ -19,6 +21,8 @@ import { ChatGateway } from './chat/chat.gateway.js';
     RoomGateway,
     ChatService,
     ChatGateway,
+    SocketServerRef,
+    RoomGamePresenceListener,
   ],
   exports: [RoomsService],
 })

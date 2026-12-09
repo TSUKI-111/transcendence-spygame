@@ -724,6 +724,69 @@ describe('GameService', () => {
 
 
   describe('canReceiveGameEvents', () => {
+
+    describe('getGamePresenceParticipantIds', () => {
+      it('returns eligible participant IDs for an active game', async () => {
+        const gameId = randomUUID();
+      
+        prismaMock.game.findUnique.mockResolvedValueOnce({
+          phase: 'DISCUSSION',
+          players: [
+            { userId: 1 },
+            { userId: 2 },
+            { userId: 3 },
+          ],
+        });
+      
+        const result =
+          await service.getGamePresenceParticipantIds(gameId);
+      
+        expect(result).toEqual([1, 2, 3]);
+      
+        expect(prismaMock.game.findUnique).toHaveBeenCalledWith({
+          where: {
+            id: gameId,
+          },
+          select: {
+            phase: true,
+            players: {
+              where: {
+                participationStatus: {
+                  in: ['ACTIVE', 'ELIMINATED'],
+                },
+              },
+              select: {
+                userId: true,
+              },
+            },
+          },
+        });
+      });
+    
+      it.each(['FINISHED', 'TERMINATED'])(
+        'returns an empty list for a %s game',
+        async (phase) => {
+          prismaMock.game.findUnique.mockResolvedValueOnce({
+            phase,
+            players: [{ userId: 1 }],
+          });
+        
+          const result =
+            await service.getGamePresenceParticipantIds(randomUUID());
+        
+          expect(result).toEqual([]);
+        },
+      );
+    
+      it('rejects an unknown game', async () => {
+        prismaMock.game.findUnique.mockResolvedValueOnce(null);
+      
+        await expect(
+          service.getGamePresenceParticipantIds(randomUUID()),
+        ).rejects.toThrow('GAME_NOT_FOUND');
+      });
+    });
+
     it.each([
       { status: 'ACTIVE', expected: true },
       { status: 'ELIMINATED', expected: true },
@@ -1569,6 +1632,35 @@ describe('GameService', () => {
 
   // ==========================================
 
+  it('retries a connection update after a transaction conflict', async () => {
+    const gameId = randomUUID();
+    const roomId = mockConnectionDatabase('CONNECTED');
+
+    // Simulate a temporary transaction conflict.
+    prismaMock.$transaction.mockRejectedValueOnce({
+      code: 'P2034',
+    });
+
+    await service.markDisconnected(gameId, 1);
+
+    // One failed attempt and one successful attempt.
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+
+    // Publish only after the successful transaction.
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.player_updated',
+      roomId,
+      payload: {
+        gameId,
+        userId: 1,
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+  });
+
+
   it('marks an active player as disconnected', async () => {
     const gameId = randomUUID();
     const roomId = mockConnectionDatabase('CONNECTED');
@@ -1668,6 +1760,138 @@ describe('GameService', () => {
     ).rejects.toThrow('ROUND_CLOSING');
     expect(txMock.gamePlayer.updateMany)
       .not.toHaveBeenCalled();
+  });
+
+  it('allows disconnection after the voting deadline', async () => {
+    const gameId = randomUUID();
+    const roomId = mockConnectionDatabase('CONNECTED', 'VOTING');
+
+    await service.markDisconnected(
+      gameId,
+      1,
+      dbDeadline.getTime(),
+    );
+
+    expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 77,
+        gameId,
+        participationStatus: 'ACTIVE',
+        connectionStatus: 'CONNECTED',
+      },
+      data: {
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.player_updated',
+      roomId,
+      payload: {
+        gameId,
+        userId: 1,
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+  });
+
+  it('allows an eliminated spectator to disconnect after the voting deadline', async () => {
+    const gameId = randomUUID();
+
+    mockConnectionDatabase('CONNECTED', 'VOTING');
+
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'CONNECTED',
+    });
+
+    await service.markDisconnected(
+      gameId,
+      1,
+      dbDeadline.getTime(),
+    );
+
+    expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 77,
+        gameId,
+        participationStatus: 'ELIMINATED',
+        connectionStatus: 'CONNECTED',
+      },
+      data: {
+        connectionStatus: 'DISCONNECTED',
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores repeated disconnection after the voting deadline', async () => {
+    mockConnectionDatabase('DISCONNECTED', 'VOTING');
+
+    await expect(
+      service.markDisconnected(
+        randomUUID(),
+        1,
+        dbDeadline.getTime(),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
+  it('allows an eliminated spectator to reconnect after the voting deadline', async () => {
+    const gameId = randomUUID();
+    const roomId = mockConnectionDatabase('DISCONNECTED', 'VOTING');
+
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'DISCONNECTED',
+    });
+
+    const privateState = {
+      gameId,
+      role: 'DETECTIVE',
+    } as Awaited<ReturnType<GameService['getPlayerState']>>;
+
+    const stateSpy = vi.spyOn(service, 'getPlayerState')
+      .mockResolvedValueOnce(privateState);
+
+    const result = await service.reconnectPlayer(
+      gameId,
+      1,
+      dbDeadline.getTime(),
+    );
+
+    expect(result).toEqual(privateState);
+    expect(stateSpy).toHaveBeenCalledWith(gameId, 1);
+
+    expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 77,
+        gameId,
+        participationStatus: 'ELIMINATED',
+        connectionStatus: 'DISCONNECTED',
+      },
+      data: {
+        connectionStatus: 'CONNECTED',
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.player_updated',
+      roomId,
+      payload: {
+        gameId,
+        userId: 1,
+        connectionStatus: 'CONNECTED',
+      },
+    });
   });
 
   it('rejects connection changes after the game ends', async () => {
@@ -1954,21 +2178,57 @@ it('ignores repeated leave requests after termination', async () => {
   expect(eventsMock.publish)
     .not.toHaveBeenCalled();
 });
-it('rejects leaving by an eliminated player', async () => {
-  const players = players3.map(player =>
-    player.id === 12
-      ? {
-          ...player,
-          participationStatus: 'ELIMINATED',
-        }
-      : player
-  );
-  const { gameId } = mockLeaveDatabase(players);
-  await expect(
-    service.leaveGame(gameId, 2),
-  ).rejects.toThrow('PLAYER_NOT_ACTIVE');
-  expect(eventsMock.publish).not.toHaveBeenCalled();
+
+it('allows an eliminated spectator to leave without affecting the game', async () => {
+  const players = [
+    ...players3,
+    {
+      id: 14,
+      userId: 4,
+      role: 'DETECTIVE',
+      participationStatus: 'ELIMINATED',
+      connectionStatus: 'CONNECTED',
+    },
+  ];
+
+  const { gameId, roomId } = mockLeaveDatabase(players);
+
+  const result = await service.leaveGame(gameId, 4);
+
+  expect(result).toEqual({
+    gameId,
+    roomId,
+    departedUserId: 4,
+    changed: true,
+    finalResult: null,
+  });
+
+  expect(txMock.gamePlayer.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: 14,
+      gameId,
+      participationStatus: 'ELIMINATED',
+    },
+    data: {
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+
+  expect(eventsMock.publish).toHaveBeenCalledWith({
+    name: 'game.player_updated',
+    roomId,
+    payload: {
+      gameId,
+      userId: 4,
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(eventsMock.publish).toHaveBeenCalledTimes(1);
 });
+
 it('rejects a user outside the game', async () => {
   const { gameId } = mockLeaveDatabase();
   await expect(

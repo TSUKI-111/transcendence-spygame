@@ -10,7 +10,7 @@ import request from 'supertest';
 import { io } from 'socket.io-client';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import type {Server} from 'socket.io';
 import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -19,6 +19,9 @@ import { RoomsService } from '../src/rooms/rooms.service.js';
 import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
 import { GameGateway } from '../src/game/game.gateway.js';
 import { GameService } from '../src/game/game.service.js';
+import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
+import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
+import { GamePresenceService } from '../src/game/game-presence.service.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -27,14 +30,17 @@ const COOKIE_NAME = '__Host-spygame_session';
 describe('GameGateway Socket.IO E2E', () => {
   beforeEach(() => {
     getPlayerState.mockReset();
+    canReceiveGameEvents.mockReset();
   });
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let baseUrl: string;
   let userId: number;
+  let socketServer: Server;
   let databaseVerified = false;
 
   const getPlayerState = vi.fn();
+  const canReceiveGameEvents = vi.fn();
   const clients = new Set<ClientSocket>();
   const suffix = randomBytes(8).toString('hex');
 
@@ -59,10 +65,21 @@ describe('GameGateway Socket.IO E2E', () => {
         RoomGateway,
         RoomEventsPublisher,
         GameGateway,
+        GameEventsService,
+        SocketServerRef,
+        GamePresenceService,
         {
-          provide: GameEventsService,
+          provide: GamePresenceLifecycleService,
           useValue: {
-            subscribe: vi.fn().mockReturnValue(vi.fn())},
+            reconnectFromRoom: vi.fn(),
+
+            reconnect: vi.fn(
+              (_socket: unknown, gameId: string, userId: number) =>
+                getPlayerState(gameId, userId),
+            ),
+
+            disconnect: vi.fn(),
+          },
         },
         {
           provide: RoomsService,
@@ -70,7 +87,7 @@ describe('GameGateway Socket.IO E2E', () => {
         },
         {
           provide: GameService,
-          useValue: { getPlayerState },
+          useValue: { getPlayerState, canReceiveGameEvents },
         },
         {
           provide: APP_GUARD,
@@ -78,6 +95,13 @@ describe('GameGateway Socket.IO E2E', () => {
         },
       ],
     }).compile();
+
+    const gateway = moduleRef.get(GameGateway);
+    const originalAfterInit = gateway.afterInit.bind(gateway);
+    vi.spyOn(gateway, 'afterInit').mockImplementation((server: Server) => {
+      originalAfterInit(server);
+      socketServer = server;
+    });
 
     app = moduleRef.createNestApplication();
     app.use(cookieParser());
@@ -200,6 +224,43 @@ describe('GameGateway Socket.IO E2E', () => {
         bob.disconnect();
     }
 });
+  it('broadcasts game events to authorized players', async () => {
+    const gameId = '11111111-1111-4111-8111-111111111111';
+    const roomId = '22222222-2222-4222-8222-222222222222';
+    const cookie = await login();
+    const client = await connect(cookie);
+    try{
+      client.emit('room.join', { roomId });
+      await vi.waitFor(() =>{
+        const members = socketServer.sockets.adapter.rooms.get(roomId);
+        expect(members?.has(client.id!)).toBe(true);
+      },{
+        timeout: 3000,
+        interval: 20,
+      })
+      const receivedEvent = new Promise<unknown>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error('Timeout waiting for game.phase_changed'));
+        }, 3000);
+        client.once('game.phase_changed', (payload) => {
+          clearTimeout(timeout);
+          resolve(payload);
+        });
+      });
+      canReceiveGameEvents.mockResolvedValue(true);
+      const event = {
+        name: 'game.phase_changed' as const,
+        roomId,
+        payload: { gameId, roomId, phase:'DISCUSSION' as const, roundNumber: 1, phaseEndsAt: new Date().toISOString() },
+      };
+      const gameEvents = app!.get(GameEventsService);
+      await gameEvents.publish(event);
+      expect(canReceiveGameEvents).toHaveBeenCalledWith(gameId, userId);
+      expect(await receivedEvent).toEqual(event.payload);
+    }finally{
+      client.disconnect();
+    }
+  });
 
   afterAll(async () => {
     for (const client of clients) client.disconnect();

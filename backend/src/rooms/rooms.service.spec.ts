@@ -1444,11 +1444,14 @@ describe('RoomsService', () => {
         },
       );
 
+      const publishLeftSpy = vi.spyOn(roomEventsPublisher, 'publishPlayerLeft');
       transactionMock.mockRejectedValue(prismaError);
 
       await expect(roomsService.leaveRoom(roomId, playerId)).rejects.toThrow(
         ConflictException,
       );
+
+      expect(publishLeftSpy).not.toHaveBeenCalled();
     });
 
     it('should throw ServiceUnavailableException when Prisma returns P2024', async () => {

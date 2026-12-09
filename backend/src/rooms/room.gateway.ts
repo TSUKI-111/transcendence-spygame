@@ -1,4 +1,4 @@
-import { ForbiddenException, OnModuleDestroy } from '@nestjs/common';
+import { ForbiddenException, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -10,12 +10,14 @@ import {
 
 import type { Server, Socket } from 'socket.io';
 import type { Subscription } from 'rxjs';
-
+import { SocketServerRef } from './socket-server-ref.service.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
+import type { RoomPlayerLeftPayload } from './events/room-events.types.js';
 import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
 import { RoomsService } from './rooms.service.js';
+import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
 
 @WebSocketGateway({
   cors: {
@@ -25,14 +27,19 @@ import { RoomsService } from './rooms.service.js';
 })
 export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
   private subscription?: Subscription;
+  private readonly logger = new Logger(RoomGateway.name);
 
   constructor(
     private readonly roomEventsPublisher: RoomEventsPublisher,
     private readonly roomsService: RoomsService,
     private readonly wsAuth: WsSessionAuthService,
+    private readonly socketServerRef: SocketServerRef,
+
+    private readonly gamePresenceLifecycleService: GamePresenceLifecycleService,
   ) {}
 
   afterInit(server: Server): void {
+    this.socketServerRef.set(server);
     // M2: authenticate every Socket.IO connection using its session cookie.
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
@@ -45,7 +52,33 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     this.subscription = this.roomEventsPublisher.events$.subscribe(
       ({ event, payload }) => {
         server.to(payload.roomId).emit(event, payload);
+
+        if (event === 'room.player_left') {
+          void this.removeDepartedPlayerSockets(server, payload).catch(
+            (error: unknown) => {
+              this.logger.error(
+                'Failed to remove departed player sockets from room',
+                error instanceof Error ? error.stack : String(error),
+              );
+            },
+          );
+        }
       },
+    );
+  }
+
+  private async removeDepartedPlayerSockets(
+    server: Server,
+    payload: RoomPlayerLeftPayload,
+  ): Promise<void> {
+    const sockets = await server.in(payload.roomId).fetchSockets();
+    const departingSockets = sockets.filter((socket) => {
+      const user = socket.data.user as AuthenticatedUser | undefined;
+      return user?.id === payload.playerId;
+    });
+
+    await Promise.all(
+      departingSockets.map(async (socket) => socket.leave(payload.roomId)),
     );
   }
 
@@ -73,6 +106,14 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     }
 
     await client.join(dto.roomId);
+    try {
+      await this.gamePresenceLifecycleService.reconnectFromRoom(client,dto.roomId,user.id,);
+    }
+    catch (error) {
+    this.logger.error(
+      `Game presence restoration failed for user ${user.id} in room ${dto.roomId}`,
+      error instanceof Error ? error.stack : String(error),
+    );}
   }
 
   onModuleDestroy(): void {

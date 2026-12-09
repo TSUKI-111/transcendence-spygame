@@ -31,14 +31,14 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
   if (!me) return <p>Loading...</p>;
 
   return (
-    <div className="p-6 text-white">
-      <div className="flex flex-col gap-6 xl:flex-row">
+    <div className="flex flex-1 flex-col p-4 text-white sm:p-6">
+      <div className="flex flex-1 flex-col gap-4 xl:flex-row xl:gap-6">
         <form
           onSubmit={handleSubmit}
-          className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-8"
+          className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 sm:p-6 lg:p-8"
         >
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold">submit your clue</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-lg font-bold sm:text-xl">submit your clue</h1>
             <p className="font-mono text-lg">{secondsLeft}s</p>
           </div>
           <p className="text-sm text-slate-300">give a word that relates to the secret word</p>
@@ -59,7 +59,7 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
           {error && <p className="text-sm text-red-400">{error}</p>}
         </form>
 
-        <div className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-8">
+        <div className="flex flex-1 flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 sm:p-6 lg:p-8">
           <div className="flex items-center justify-between">
             <h1 className="font-bold">clues received :</h1>
             <h1 className="text-xl font-bold">
@@ -68,12 +68,12 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
           </div>
           <div id="player-list" className="flex flex-col gap-2">
             <div className="flex items-center gap-3 rounded-lg border border-violet-500 bg-violet-500/20 p-3">
-              <img src={avatarSrc(me.avatarId)} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
-              <div className="flex-1">
+              <img src={avatarSrc(me.avatarId)} className="h-9 w-9 shrink-0 rounded-full bg-slate-400 object-cover sm:h-10 sm:w-10" />
+              <div className="min-w-0 flex-1">
                 <p>{me.displayName}</p>
                 <p className="text-xs text-violet-400">your clue</p>
               </div>
-              <p className="w-28 truncate rounded-md bg-slate-900 px-3 py-1 text-center">
+              <p className="w-24 shrink-0 truncate rounded-md bg-slate-900 px-2 py-1 text-center sm:w-28">
                 {myClue ?? "waiting..."}
               </p>
             </div>
@@ -84,7 +84,7 @@ export default function ClueScreen({ players, clues, meId, error, secondsLeft, o
                   key={player.id}
                   className={`flex items-center gap-3 rounded-lg bg-slate-900/60 p-3 ${player.out ? "opacity-40" : ""}`}
                 >
-                  <img src={avatarSrc(player.avatarId)} className="h-10 w-10 rounded-full object-cover bg-slate-400" />
+                  <img src={avatarSrc(player.avatarId)} className="h-9 w-9 shrink-0 rounded-full bg-slate-400 object-cover sm:h-10 sm:w-10" />
                   <div className="flex-1">
                     <p>{player.displayName}</p>
                     <p className="text-xs text-slate-400">
