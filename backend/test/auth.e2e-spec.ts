@@ -166,7 +166,7 @@ describe('Authentication — parcours complet', () => {
       .expect(200);
 
     expect(login.body).toEqual({
-      message: 'Connexion réussie',
+      message: 'Login successful',
     });
 
     const rawCookies = login.headers['set-cookie'];
