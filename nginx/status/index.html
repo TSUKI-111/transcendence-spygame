@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spy Game | System Status</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="status.js" defer></script>
+</head>
+
+<body>
+    <main class="container">
+        <header>
+            <p class="brand">SPY GAME</p>
+            <h1>System Status</h1>
+            <p>Live API and database availability</p>
+        </header>
+
+        <section aria-live="polite">
+            <h2 id="overall-status" class="unknown">
+                Checking services...
+            </h2>
+
+            <div class="service">
+                <span>Backend API</span>
+                <span id="backend-status" class="unknown">
+                    Checking
+                </span>
+            </div>
+
+            <div class="service">
+                <span>PostgreSQL</span>
+                <span id="database-status" class="unknown">
+                    Checking
+                </span>
+            </div>
+        </section>
+
+        <footer>
+            <p>Last checked: <span id="last-checked">Never</span></p>
+            <p>Automatically checks every 10 seconds.</p>
+
+            <button id="refresh">Refresh status</button>
+        </footer>
+
+        <a href="/">Return to Spy Game</a>
+
+        <noscript>Enable JavaScript to check service status.</noscript>
+    </main>
+</body>
+</html>
