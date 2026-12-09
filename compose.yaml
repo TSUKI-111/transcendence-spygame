@@ -20,35 +20,24 @@ services:
   db-backup:
     image: postgres:17
 
-    environment: 
+    restart: unless-stopped
+
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      PGCONNECT_TIMEOUT: "10"
 
     depends_on:
       db:
         condition: service_healthy
-    
+
     volumes:
       - ./backups:/backups
-    
-    command: >
-      sh -c '
-      while true; do
-        pg_dump
-        -h db
-        -U "${POSTGRES_USER}"
-        -d "${POSTGRES_DB}"
-        -F c
-        -f "/backups/backup_$$(date +%Y-%m-%d_%H-%M-%S).dump";
+      - ./scripts/backup.sh:/scripts/backup.sh:ro
 
-        find /backups
-        -type f
-        -name "backup_*.dump"
-        -mtime +7
-        -delete;
-
-        sleep 86400;
-      done
-      '
+    command: ["sh", "/scripts/backup.sh"]
 
 
   backend:
