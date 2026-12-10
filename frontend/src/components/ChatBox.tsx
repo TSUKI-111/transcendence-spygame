@@ -9,10 +9,12 @@ type Props = {
   meId: number;
   // optional: shows the "N ONLINE" pill when given
   onlineCount?: number;
+  // optional: on xl, fill the parent's height instead of a fixed 75vh
+  stretch?: boolean;
 }
 
 
-export function ChatBox({ roomId, meId, onlineCount }:Props) {
+export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [cont, setCont] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,11 @@ export function ChatBox({ roomId, meId, onlineCount }:Props) {
   }
 
   return (
-    <div className="flex h-80 w-full min-w-0 flex-col gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:h-[75vh] xl:w-1/3">
+    <div
+      className={`flex h-80 w-full min-w-0 flex-col gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 xl:w-1/3 ${
+        stretch ? "xl:h-full" : "xl:h-[75vh]"
+      }`}
+    >
       <div className="flex items-center justify-between border-b border-violet-500/20 pb-3">
         <h1 className="font-bold">Room chat</h1>
         {onlineCount !== undefined && (

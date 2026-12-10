@@ -128,25 +128,43 @@ export default function LobbyPage() {
   function Slot({ player }: { player: RoomPlayer | null }) {
     if (player === null) {
       return (
-        <div className="flex flex-col items-center gap-1">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-slate-600 text-slate-400 sm:h-20 sm:w-20 xl:h-32 xl:w-32">
-            +
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-violet-500/40 bg-slate-950/60 text-violet-300 sm:h-24 sm:w-24">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-6 w-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="9" cy="8" r="4" />
+              <path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" />
+            </svg>
           </div>
-          <p className="text-xs text-slate-400">waiting</p>
+          <p className="font-mono text-xs text-slate-400">waiting...</p>
         </div>
       );
     }
+    const isHostSlot = player.id === room?.host.id;
     return (
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-2">
         <img
           src={avatarSrc(player.avatarId)}
-          className={`h-16 w-16 rounded-full object-cover ring-2 sm:h-20 sm:w-20 xl:h-32 xl:w-32 ${
-            player.id === room?.host.id ? "ring-lime-300" : "ring-violet-500"
+          className={`h-20 w-20 rounded-full bg-slate-950 object-cover ring-2 ring-offset-4 ring-offset-slate-950 sm:h-24 sm:w-24 ${
+            isHostSlot ? "ring-lime-300" : "ring-violet-500"
           }`}
         />
-        <p className="max-w-20 break-words text-center text-sm font-semibold">
+        <p className="max-w-28 truncate text-center text-sm font-semibold">
           {player.displayName}
+          {player.id === user?.id && " (you)"}
         </p>
+        {isHostSlot ? (
+          <span className="rounded-full bg-lime-300 px-2 py-0.5 font-mono text-xs text-slate-900">
+            HOST
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-violet-300">READY</span>
+        )}
       </div>
     );
   }
@@ -180,95 +198,110 @@ export default function LobbyPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col gap-4 p-4 text-white sm:gap-6 sm:p-6 lg:p-8">
-      <div className="flex flex-1 flex-col gap-6 xl:flex-row">
-        <div className="flex flex-1 flex-col gap-6">
-          <div className="flex items-center gap-3">
-            <img src={crownimg} className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" />
-            <h1 className="text-xl font-bold sm:text-2xl">
-              {host?.displayName}'s lobby
-            </h1>
-          </div>
+    <main className="flex min-h-screen flex-col gap-4 p-4 text-white sm:gap-6 sm:p-6 xl:h-screen">
+      {/* top area: left column + chat. On xl it fills the height between top and bottom bar */}
+      <div className="flex flex-1 flex-col gap-6 xl:min-h-0 xl:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
+          {/* header card */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-700">
+                <img src={crownimg} className="h-6 w-6" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-xl font-bold sm:text-2xl">
+                  <span className="text-violet-300">{host?.displayName}</span>
+                  's lobby
+                </h1>
+                <p className="text-sm text-slate-300">
+                  3 players minimum required to start
+                </p>
+              </div>
+            </div>
 
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            {isHost &&
-              room.isPrivate &&
-              (inviteCode ? (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-500/50 bg-slate-900 px-4 py-2">
+            <div className="flex items-center justify-between gap-4 sm:justify-end">
+              {/* invite code: only for the host of a private room */}
+              {isHost &&
+                room.isPrivate &&
+                (inviteCode ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-violet-500/40 bg-slate-950 px-3 py-1.5">
                     <div>
-                      <p className="text-xs text-slate-300">lobby's code</p>
-                      <p className="font-mono text-lg">{inviteCode}</p>
+                      <p className="font-mono text-[10px] uppercase text-slate-400">
+                        Code
+                      </p>
+                      <p className="font-mono font-bold text-lime-300">
+                        {inviteCode}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigator.clipboard.writeText(inviteCode)}
-                      className="h-10 rounded-lg border border-slate-700 px-3 text-sm"
+                      className="rounded-md border border-slate-700 px-2 py-1 font-mono text-[10px] uppercase text-slate-300 hover:border-lime-300 hover:text-lime-300"
                     >
-                      copy
+                      Copy
                     </button>
                   </div>
-                  <p className="text-xs text-slate-400">
-                    This code is only shown once. If you refresh, it is lost.
+                ) : (
+                  <p
+                    className="max-w-40 text-xs text-slate-400"
+                    title="The invite code is only shown once, at creation."
+                  >
+                    Invite code only shown at creation
                   </p>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-400">
-                  The invite code was only shown at creation and can't be
-                  displayed again.
+                ))}
+
+              <div className="shrink-0 text-right">
+                <p className="text-2xl font-bold tabular-nums">
+                  {room.playersCount} /{" "}
+                  <span className="text-lime-300">{room.maxPlayers}</span>
                 </p>
-              ))}
-            <div className="text-left sm:text-right">
-              <p className="text-xl font-bold">
-                {room?.playersCount} / {room?.maxPlayers} players
-              </p>
-              <p className="text-sm text-slate-300">
-                3 players minimum required to start the game
-              </p>
+                <p className="font-mono text-[10px] uppercase text-slate-400">
+                  Players
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col items-center justify-center gap-8 py-6 sm:gap-10">
-            <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-8 sm:gap-x-12">
-              {slots.slice(0, 3).map((slot, i) => (
-                <Slot key={i} player={slot} />
-              ))}
-            </div>
-
-            <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-8 sm:gap-x-12">
-              {slots.slice(3).map((slot, i) => (
-                <Slot key={i + 3} player={slot} />
+          {/* player slots */}
+          <div className="flex flex-1 items-center justify-center py-4">
+            <div className="grid w-full max-w-2xl grid-cols-2 justify-items-center gap-x-10 gap-y-6 sm:grid-cols-3">
+              {slots.map((slot, i) => (
+                <Slot key={slot ? slot.id : `empty-${i}`} player={slot} />
               ))}
             </div>
           </div>
         </div>
 
-        <ChatBox roomId={roomId} meId={user.id} />
+        <ChatBox roomId={roomId} meId={user.id} stretch />
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+      {/* bottom bar */}
+      <div className="flex flex-col-reverse gap-3 border-t border-violet-500/20 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
-          className="h-12 flex-1 rounded-xl border border-red-500/50 font-semibold text-red-400 hover:text-red-50 hover:bg-rose-700"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-red-500/50 bg-slate-950 px-6 font-semibold text-red-400 hover:bg-rose-700 hover:text-red-50 sm:w-auto sm:min-w-44"
           onClick={() => room && leaveRoom(room.id)}
         >
-          Leave
+          Leave Lobby
         </button>
-        <button
-          type="button"
-          disabled={!canStart}
-          onClick={startGame}
-          className="h-12 flex-1 rounded-xl bg-lime-300 font-semibold text-slate-900 disabled:opacity-40"
-        >
-          {isHost
-            ? starting
-              ? "Starting..."
-              : "Start game"
-            : "Waiting for host"}
-        </button>
-        {startError && (
-          <p className="text-sm text-red-400 sm:self-center">{startError}</p>
-        )}
+
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+          {startError && (
+            <p className="text-sm text-red-400">{startError}</p>
+          )}
+          <button
+            type="button"
+            disabled={!canStart}
+            onClick={startGame}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-lime-300 px-6 font-extrabold text-slate-900 hover:opacity-90 disabled:opacity-40 sm:w-auto sm:min-w-56"
+          >
+            {isHost
+              ? starting
+                ? "Starting..."
+                : "Start Game"
+              : "Waiting for host"}
+          </button>
+        </div>
       </div>
     </main>
   );
