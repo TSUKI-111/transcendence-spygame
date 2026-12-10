@@ -38,7 +38,7 @@ export default function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row bg-slate-950 text-white ">
-      <aside className="flex w-full flex-row items-center justify-between border-b border-slate-900 bg-slate-950 p-3 md:w-48 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:p-4 lg:w-56">
+      <aside className="flex w-full flex-row items-center justify-between border-b border-slate-900 bg-slate-950 p-3 md:w-48 md:flex-col md:items-stretch md:justify-start md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:p-4 lg:w-56">
         <h1 className="text-xs md:text-3xl lg:text-4xl whitespace-nowrap">
           SPY <span className="text-violet-500"> GAME </span>{" "}
         </h1>
