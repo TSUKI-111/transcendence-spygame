@@ -15,22 +15,29 @@ import { GameEventsService } from '../src/game/game-events.service.js';
 
 describe('RoomsController (e2e)', () => {
   let app: INestApplication<App>;
+
+  const roomCreateMock = vi.fn();
+  const roomPlayerFindUniqueMock = vi.fn();
+
   const transactionClient = {
     $queryRaw: vi.fn(),
 
     room: {
       findUnique: vi.fn(),
+      create: roomCreateMock,
       update: vi.fn(),
     },
 
     roomPlayer: {
-      findUnique: vi.fn(),
+      findUnique: roomPlayerFindUniqueMock,
       findFirst: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
   };
+
   const prismaMock = {
     $transaction: vi.fn(
       async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
@@ -38,11 +45,11 @@ describe('RoomsController (e2e)', () => {
     ),
 
     roomPlayer: {
-      findUnique: vi.fn(),
+      findUnique: roomPlayerFindUniqueMock,
     },
 
     room: {
-      create: vi.fn(),
+      create: roomCreateMock,
       findMany: vi.fn(),
       findUnique: vi.fn(),
     },

@@ -32,16 +32,19 @@ describe('RoomsService', () => {
     $queryRaw: ReturnType<typeof vi.fn>;
     room: {
       findUnique: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+
     roomPlayer: {
       findUnique: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
     };
     vote: {
       deleteMany: ReturnType<typeof vi.fn>;
@@ -110,16 +113,19 @@ describe('RoomsService', () => {
       $queryRaw: queryRawMock,
       room: {
         findUnique: roomFindUniqueMock,
+        create: createMock,
         delete: roomDeleteMock,
         deleteMany: roomDeleteManyMock,
         update: roomUpdateMock,
       },
+
       roomPlayer: {
         findUnique: roomPlayerFindUniqueMock,
         findFirst: roomPlayerFindFirstMock,
         count: roomPlayerCountMock,
         create: roomPlayerCreateMock,
         delete: roomPlayerDeleteMock,
+        deleteMany: vi.fn(),
       },
       vote: {
         deleteMany: voteDeleteManyMock,
@@ -164,6 +170,7 @@ describe('RoomsService', () => {
               findUnique: findUniqueMock,
               create: createMock,
               updateMany: roomUpdateManyMock,
+              deleteMany: roomDeleteManyMock,
             },
 
             roomPlayer: {
@@ -441,6 +448,8 @@ describe('RoomsService', () => {
       createMock.mockResolvedValue(createdRoom);
 
       const result = await roomsService.createRoom(dto, userId);
+      expect(transactionMock).toHaveBeenCalledTimes(1);
+      expect(createMock).toHaveBeenCalledTimes(1);
       expect(result).not.toHaveProperty('inviteCode');
       expect(createMock).toHaveBeenCalledWith({
         data: {
@@ -490,9 +499,10 @@ describe('RoomsService', () => {
       };
 
       createMock.mockResolvedValue(createdRoom);
-
       const result = await roomsService.createRoom(dto, userId);
 
+      expect(transactionMock).toHaveBeenCalledTimes(1);
+      expect(createMock).toHaveBeenCalledTimes(1);
       expect(createMock).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
