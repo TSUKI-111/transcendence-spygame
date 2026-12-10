@@ -179,7 +179,9 @@ export default function GamePage() {
         </div>
       </div>
       {/* <div className="flex gap-2"></div> */}
-      {myState && shownPhase !== "ROLE" && (
+      {myState &&
+        shownPhase !== "ROLE" &&
+        shownPhase !== "CLUE_SUBMISSION" && (
         <div
           className={
             "mx-auto mt-4 flex w-fit items-center gap-2 rounded-2xl border-2 px-6 py-2 text-lg font-semibold " +
@@ -214,6 +216,8 @@ export default function GamePage() {
           error={clueError}
           totalSeconds={phaseTotal}
           onSubmitClue={submitClue}
+          roundNumber={phaseEvent?.roundNumber ?? 1}
+          secretWord={myState?.secretWord ?? null}
         />
       )}
       {shownPhase === "DISCUSSION" && (
