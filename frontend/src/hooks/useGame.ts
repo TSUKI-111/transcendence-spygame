@@ -30,6 +30,7 @@ export function useGame(
   const [clueError, setClueError] = useState<string | null>(null);
   const [myState, setMyState] = useState<PlayerGameState | null>(null);
   const [finalResult, setFinalResult] = useState<ClientGameResult | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   function submitClue(text: string) {
     setClueError(null);
@@ -66,7 +67,10 @@ export function useGame(
 
     function loadState() {
       socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
-        if (!res.ok) return;
+        if (!res.ok) {
+          setLoadError(res.error.message);
+          return;
+        }
         const s = res.state;
         setMyState(s);
         setFinalResult(s.finalResult);
@@ -160,6 +164,7 @@ export function useGame(
     clueError,
     myState,
     finalResult,
+    loadError,
     submitClue,
     submitVote,
   };

@@ -38,6 +38,7 @@ export default function GamePage() {
     clueError,
     myState,
     finalResult,
+    loadError,
     submitClue,
     submitVote,
   } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
@@ -89,6 +90,18 @@ export default function GamePage() {
   }, [roomId]);
 
   if (!roomId || !gameId) return <p>Invalid game link</p>;
+  if (loadError && !finalResult)
+    return (
+      <div className="min-h-screen bg-slate-950 p-6 text-white">
+        <p>{loadError}</p>
+        <button
+          onClick={leaveAfterGame}
+          className="mt-4 rounded-lg bg-violet-500 px-4 py-2"
+        >
+          Back to Play
+        </button>
+      </div>
+    );
   if (roleSeen && !phaseEvent && !finalResult)
     return <p className="min-h-screen bg-slate-950 p-6 text-white">Loading...</p>;
 

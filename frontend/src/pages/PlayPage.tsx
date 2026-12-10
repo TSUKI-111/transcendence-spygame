@@ -56,7 +56,7 @@ export default function RoomsPage() {
         }),
       });
       if (!res.ok) {
-        if (res.status === 400) setCreateError("3 charachters minimum");
+        if (res.status === 400) setCreateError("Room name must be 3 to 30 characters");
         if (res.status === 409) {
           setCreateError("You are already in a an active room");
         }
@@ -87,7 +87,7 @@ export default function RoomsPage() {
       const room = await res.json();
       navigate(`/lobby/${room.id}`);
     } catch (error) {
-      setJoinError("Room not found");
+      setJoinError((error as Error).message);
     }
   }
 
@@ -142,6 +142,9 @@ export default function RoomsPage() {
                     type="text"
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
+                    required
+                    minLength={3}
+                    maxLength={30}
                     className="h-11 rounded-lg border bg-slate-950 border-violet-500/40 focus:border-lime-300 focus:ring-1 focus:ring-lime-300 px-3"
                   ></input>
                 </div>

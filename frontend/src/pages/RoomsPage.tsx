@@ -17,6 +17,7 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
   const [input, setInput] = useState<string>("");
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const searchedRooms = rooms.filter(
     (room) =>
@@ -39,7 +40,7 @@ export default function RoomsPage() {
 
       navigate(`/lobby/${roomId}`);
     } catch (error) {
-      console.error("Join room failed:", error);
+      setJoinError((error as Error).message);
     }
   }
 
@@ -101,6 +102,8 @@ export default function RoomsPage() {
         </button>
       </div>
 
+
+      {joinError && <p className="text-sm text-red-400">{joinError}</p>}
 
       <div className="flex flex-col gap-4">
         {searchedRooms.map((room) => (
