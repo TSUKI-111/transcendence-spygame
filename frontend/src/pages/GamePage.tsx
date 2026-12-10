@@ -46,10 +46,15 @@ export default function GamePage() {
 
   const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
 
-  const [roleSeen, setRoleSeen] = useState(false);
+  const [roleSeen, setRoleSeen] = useState(
+    localStorage.getItem(`roleSeen:${gameId}`) === "true",
+  );
 
   useEffect(() => {
-    const id = setTimeout(() => setRoleSeen(true), 4000);
+    const id = setTimeout(() => {
+      setRoleSeen(true);
+      localStorage.setItem(`roleSeen:${gameId}`, "true");
+    }, 4000);
     return () => clearTimeout(id);
   }, []);
 
@@ -84,6 +89,8 @@ export default function GamePage() {
   }, [roomId]);
 
   if (!roomId || !gameId) return <p>Invalid game link</p>;
+  if (roleSeen && !phaseEvent && !finalResult)
+    return <p className="min-h-screen bg-slate-950 p-6 text-white">Loading...</p>;
 
   const phase: Phase = finalResult
     ? "RESULT"
@@ -117,7 +124,7 @@ export default function GamePage() {
 
   if (!user) return <div> loading failed .... </div>;
   return (
-    <main className="flex min-h-screen bg-slate-800 flex-col p-4 text-white sm:p-6">
+    <main className="flex min-h-screen bg-slate-950 flex-col p-4 text-white sm:p-6">
       <div
         id="game header"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-500/20 pb-4"
