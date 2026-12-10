@@ -73,7 +73,7 @@ export default function FriendsPage() {
   }, []);
 
   return (
-    <main className="flex min-h-screen flex-col gap-6 p-8 text-white">
+    <main className="flex flex-1 flex-col gap-6 p-8 text-white">
       <div className="flex flex-col gap-2 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-6">
         <h1 className="text-3xl font-bold">Friends</h1>
         <p className="text-sm text-slate-300">

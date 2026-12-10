@@ -1,5 +1,4 @@
 import { Routes, Route } from "react-router-dom";
-import AuthLayout from "./components/AuthLayout";
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -15,7 +14,6 @@ import ProfilePage from "./pages/ProfilePage";
 export default function App() {
   return (
     <Routes>
-      <Route element={<AuthLayout />}></Route>
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>

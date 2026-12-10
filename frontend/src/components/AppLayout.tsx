@@ -38,7 +38,7 @@ export default function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row bg-slate-950 text-white ">
-      <aside className="flex w-full flex-row items-center justify-between border-b border-slate-900 bg-slate-950 p-3 md:w-48 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:p-4 lg:w-56">
+      <aside className="flex w-full flex-row items-center justify-between border-b border-slate-900 bg-slate-950 p-3 md:w-48 md:flex-col md:items-stretch md:justify-start md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:p-4 lg:w-56">
         <h1 className="text-xs md:text-3xl lg:text-4xl whitespace-nowrap">
           SPY <span className="text-violet-500"> GAME </span>{" "}
         </h1>
@@ -65,14 +65,14 @@ export default function AppLayout() {
           ))}
         </nav>
         <button
-          onClick={handleLogout}
+          onClick={() => { if (!isInLobby) handleLogout(); }}
           className="shrink-0 rounded-lg px-2 py-2 text-sm text-slate-300 bg-fuchsia-900 hover:bg-rose-800 md:mt-auto md:px-3 md:text-left"
         >
           Logout
         </button>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1">
+        <div className="flex flex-1 flex-col">
           <Outlet />
         </div>
         {!isInLobby && <Footer />}

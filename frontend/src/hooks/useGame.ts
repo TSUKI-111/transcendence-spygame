@@ -58,6 +58,7 @@ export function useGame(
 
     function loadState() {
       socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
+        console.log("get_state response:", res);
         if (!res.ok) return;
         const s = res.state;
         setMyState(s);
@@ -148,4 +149,4 @@ export function useGame(
     submitClue,
     submitVote,
   };
-}
+} 
