@@ -120,10 +120,16 @@ onModuleInit(): void {
     userId: number,
   ): ReturnType<GameService['getPlayerState']> {
     // Authorize the player before modifying socket presence.
-    const state = await this.gameService.getPlayerState(
-      gameId,
-      userId,
-    );
+  const state = await this.gameService.getPlayerState(
+  gameId,
+  userId,
+  );
+
+    // Terminal games are read-only.
+    // getPlayerState() has already enforced M1's authorization rules.
+    if (state.phase === 'FINISHED' || state.phase === 'TERMINATED') {
+      return state;
+    }
 
     if (!socket.connected) {
       return state;
@@ -141,15 +147,16 @@ onModuleInit(): void {
       userId,
     );
 
-    if (!wasAlreadyBound) {
-      this.presence.bindSocket(
-        gameId,
-        userId,
-        socket.id,
-      );
-    }
 
     try {
+
+      if (!wasAlreadyBound) {
+        this.presence.bindSocket(
+          gameId,
+          userId,
+          socket.id,
+        );
+      }
       const updatedState = await this.retryTransientDatabaseOperation(
         () => this.gameService.reconnectPlayer(gameId, userId),
         () =>
@@ -167,19 +174,49 @@ onModuleInit(): void {
         throw new Error('GAME_PRESENCE_INVALIDATED');
       }
 
+      // Game completion may happen while reconnectPlayer() is pending.
+      // A successful database call does not guarantee the game is still active.
+      if (!this.presence.canRemainBound(socket.id, gameId, userId)) {
+        if (!socket.connected) {
+          return updatedState;
+        }
+
+        throw new Error('GAME_PRESENCE_INVALIDATED');
+      }
+
       return updatedState;
     } catch (error) {
       // Undo only a binding created by this reconnect operation.
-      if (!wasAlreadyBound) {
+      if (!wasAlreadyBound &&this.presence.isBound(socket.id, gameId, userId)) {
         this.presence.unbindSocket(socket.id);
       }
 
-      if (this.isGameNotActive(error)) {
-        return this.gameService.getPlayerState(gameId, userId);
-      }
+      if (this.isGameNotActive(error) || (error instanceof Error &&
+        error.message === 'GAME_PRESENCE_INVALIDATED'))
+        {
+
+          // Re-authorize and retrieve the latest state.
+          // Never return a stale state from before game completion.
+          const latestState = await this.gameService.getPlayerState(
+            gameId,
+            userId,
+          );
+
+          if (
+            latestState.phase === 'FINISHED' ||
+            latestState.phase === 'TERMINATED'
+          ) {
+            return latestState;
+          }
+
+          // A nonterminal invalidation must not be mistaken
+          // for a successfully completed game.
+          throw error;
+        }
 
       throw error;
     }
+
     });
   }
 
