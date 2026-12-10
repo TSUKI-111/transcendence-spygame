@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { getCurrentRoom, clearCurrentRoom } from "../currentRoom";
+import type { Room } from "../types/game";
 import img from "../assets/headquart.webp";
 import friendsimg from "../assets/icons/friends.png";
 import join_icon from "../assets/icons/join_room_icon2.png";
@@ -13,6 +16,26 @@ export default function RoomsPage() {
   const [isprivate, setIsprivate] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const [rejoinPath, setRejoinPath] = useState<string | null>(null);
+
+  // If we saved a room earlier, ask the backend whether it still exists
+  // and whether we are still in it. Only then show the "Rejoin" button.
+  useEffect(() => {
+    if (!user) return;
+    const saved = getCurrentRoom(user.id);
+    if (!saved) return;
+    fetch(`/api/rooms/${saved.roomId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((room: Room | null) => {
+        if (room && room.players.some((p) => p.id === user.id)) {
+          setRejoinPath(saved.path);
+        } else {
+          clearCurrentRoom(user.id);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
 
   const handlecheck = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checkedValue = e.target.checked;
@@ -106,6 +129,15 @@ export default function RoomsPage() {
                     share the code with your friends
                   </h2>
                 </div>
+                {rejoinPath && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(rejoinPath)}
+                    className="ml-auto shrink-0 rounded-full border border-lime-300/60 px-4 py-2 text-sm font-semibold text-lime-300 hover:bg-lime-300 hover:text-slate-900"
+                  >
+                    Rejoin room
+                  </button>
+                )}
               </div>
               <div className="flex flex-col gap-4 sm:flex-row">
                 <div className="flex flex-1 flex-col gap-1 min-w-0">

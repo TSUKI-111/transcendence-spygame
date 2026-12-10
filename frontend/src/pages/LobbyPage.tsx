@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import type { Room, RoomPlayer } from "../types/game.ts";
 import { ChatBox } from "../components/ChatBox.tsx";
 import { avatarSrc } from "../avatars";
+import { saveCurrentRoom, clearCurrentRoom } from "../currentRoom";
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -32,6 +33,7 @@ export default function LobbyPage() {
         throw new Error(error.message || "Failed to leave room");
       }
 
+      if (user) clearCurrentRoom(user.id);
       navigate(`/play`);
     } catch (error) {
       console.error("leave  room failed:", error);
@@ -114,6 +116,14 @@ export default function LobbyPage() {
     }
     fetchData();
   }, [roomId]);
+
+  // Remember this lobby so the Play page can offer "Rejoin".
+  // Runs once the room has loaded and we know who the user is.
+  const roomLoaded = room !== null;
+  useEffect(() => {
+    if (!roomLoaded || !user || !roomId) return;
+    saveCurrentRoom(user.id, roomId, `/lobby/${roomId}`);
+  }, [roomLoaded, user, roomId]);
 
   function Slot({ player }: { player: RoomPlayer | null }) {
     if (player === null) {
