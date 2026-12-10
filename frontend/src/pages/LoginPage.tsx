@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, Navigate } from "react-router-dom";
 import type { SubmitEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import loginimg from "../assets/login-agent.png";
@@ -12,7 +12,7 @@ export default function LoginPage() {
   const [password, setPass] = useState("");
   const [errMsg, setErrorMsg] = useState("");
 
-  const {loadUser} = useAuth();
+  const { user, loading, loadUser } = useAuth();
 
   const navigate = useNavigate();
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -42,6 +42,11 @@ export default function LoginPage() {
       setErrorMsg("Could not reach the server");
     }
   }
+
+
+  if (loading) return <div>Loading...</div>;
+  if (user) return <Navigate to="/play" replace />;
+
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
       {/* left side panel — large screens only */}

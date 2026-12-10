@@ -1,7 +1,3 @@
-// Remembers which room (lobby or game page) the player is in,
-// so the Play page can offer a "Rejoin" button.
-// Stored per user, in this browser only.
-
 type CurrentRoom = { roomId: string; path: string };
 
 const key = (userId: number) => `currentRoom:${userId}`;

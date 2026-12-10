@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, Navigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SubmitEvent } from "react";
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   const [pass2, setPass2] = useState("");
   const [error, setError] = useState("");
   const [avatarId, setAvatarId] = useState(1);
+  const { user, loading } = useAuth();
 
   const navigate = useNavigate();
 
@@ -58,6 +60,10 @@ export default function RegisterPage() {
       setError("Could not reach the server");
     }
   }
+
+  
+  if (loading) return <div>Loading...</div>;
+  if (user) return <Navigate to="/play" replace />;
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
