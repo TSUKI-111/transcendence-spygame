@@ -6,5 +6,3 @@ export const socket = io({
   transports: ["websocket"],
 });
 
-socket.on("connect", () => console.log("socket connected", socket.id));
-socket.on("connect_error", (err: Error) => console.log("socket error:", err.message));
