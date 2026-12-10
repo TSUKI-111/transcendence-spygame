@@ -36,7 +36,7 @@ export default function LobbyPage() {
       if (user) clearCurrentRoom(user.id);
       navigate(`/play`);
     } catch (error) {
-      console.error("leave  room failed:", error);
+      setStartError((error as Error).message);
     }
   }
 
