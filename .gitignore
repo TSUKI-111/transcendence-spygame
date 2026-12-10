@@ -33,3 +33,4 @@ backups/*.dump
 /frontend/src/components/buttontests.tsx
 
 compose.override.yaml
+/backups/automated/

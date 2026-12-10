@@ -6,6 +6,8 @@ import {
   ConflictException,
   ServiceUnavailableException,
   HttpException,
+  OnModuleInit,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import { CreateRoomDto } from './dto/create-room.dto.js';
 import { PrismaService } from './../prisma/prisma.service.js';
@@ -15,6 +17,7 @@ import { JoinRoomByCodeDto } from './dto/join-room.dto.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import { GameService } from '../game/game.service.js';
 import { GameEventsService } from '../game/game-events.service.js';
+import type { GameEvent } from '../game/contracts/game-event.type.js';
 import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
 
 type GameGraphTransaction = Pick<
@@ -23,14 +26,29 @@ type GameGraphTransaction = Pick<
 >;
 
 @Injectable()
-export class RoomsService {
+export class RoomsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RoomsService.name);
+  private unsubscribeGameEvents?: () => void;
   constructor(
     private readonly prisma: PrismaService,
     private readonly roomEventPublisher: RoomEventsPublisher,
     private readonly gameService: GameService,
     private readonly gameEventsService: GameEventsService,
   ) {}
+
+  onModuleInit(): void {
+    this.unsubscribeGameEvents = this.gameEventsService.subscribe(
+      async (event: GameEvent) => {
+        if (event.name === 'game.ended') {
+          await this.onGameEnded(event.payload);
+        }
+      },
+    );
+  }
+
+  onModuleDestroy(): void {
+    this.unsubscribeGameEvents?.();
+  }
 
   async onGameEnded(result: GameFinalResult): Promise<void> {
     if (!this.isTerminalGamePhase(result.status)) {
@@ -107,6 +125,15 @@ export class RoomsService {
         game.roomId !== roomId ||
         !this.isTerminalGamePhase(game.phase)
       ) {
+        return;
+      }
+
+      // Preserve the game data while room members still need the final result.
+      const remainingPlayers = await tx.roomPlayer.count({
+        where: { roomId },
+      });
+
+      if (remainingPlayers > 0) {
         return;
       }
 

@@ -146,7 +146,7 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
     const startHost = await db.user.create({
       data: {
         username: `s43_${startRunId}_host`,
-        displayName: 'S43 Host',
+        displayName: `H${startRunId.slice(0, 8)}`,
         email: `s43_${startRunId}_host@test.local`,
         passwordHash: 'integration-test-hash',
       },
@@ -158,7 +158,7 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
       const player = await db.user.create({
         data: {
           username: `s43_${startRunId}_p${index}`,
-          displayName: `S43 Player ${index}`,
+          displayName: `P${startRunId.slice(0, 8)}${index}`,
           email: `s43_${startRunId}_p${index}@test.local`,
           passwordHash: 'integration-test-hash',
         },

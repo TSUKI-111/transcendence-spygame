@@ -179,7 +179,52 @@ describe('RoomsService', () => {
       moduleRef.get<RoomEventsPublisher>(RoomEventsPublisher);
     gameEventsService = moduleRef.get<GameEventsService>(GameEventsService);
   });
+  describe('game events subscription', () => {
+    const result: GameFinalResult = {
+      gameId: '00000000-0000-4000-8000-000000000099',
+      roomId: '550e8400-e29b-41d4-a716-446655440000',
+      status: 'FINISHED',
+      winner: 'DETECTIVES',
+      reason: null,
+      endedAt: '2026-12-08T12:00:00.000Z',
+    };
 
+    it('subscribes to game.ended and forwards the payload', async () => {
+      const onGameEndedSpy = vi
+        .spyOn(roomsService, 'onGameEnded')
+        .mockResolvedValue();
+
+      roomsService.onModuleInit();
+
+      await gameEventsService.publish({
+        name: 'game.ended',
+        roomId: result.roomId,
+        payload: result,
+      });
+
+      expect(onGameEndedSpy).toHaveBeenCalledOnce();
+      expect(onGameEndedSpy).toHaveBeenCalledWith(result);
+
+      roomsService.onModuleDestroy();
+    });
+
+    it('unsubscribes from game events on module destruction', async () => {
+      const onGameEndedSpy = vi
+        .spyOn(roomsService, 'onGameEnded')
+        .mockResolvedValue();
+
+      roomsService.onModuleInit();
+      roomsService.onModuleDestroy();
+
+      await gameEventsService.publish({
+        name: 'game.ended',
+        roomId: result.roomId,
+        payload: result,
+      });
+
+      expect(onGameEndedSpy).not.toHaveBeenCalled();
+    });
+  });
   describe('findAll', () => {
     it('should return public rooms', async () => {
       const publicRooms = [
@@ -1762,6 +1807,7 @@ describe('RoomsService', () => {
 
     it('publishes room.finished and cleans up the terminal game and room', async () => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      roomPlayerCountMock.mockResolvedValue(0);
       queryRawMock.mockResolvedValue([{ id: roomId }]);
 
       roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
@@ -1823,6 +1869,33 @@ describe('RoomsService', () => {
           status: 'FINISHED',
         },
       });
+    });
+
+    it('preserves the terminal game while room players remain', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'FINISHED',
+        roomId,
+      });
+
+      roomPlayerCountMock.mockResolvedValue(2);
+
+      await roomsService.onGameEnded(result);
+
+      expect(roomPlayerCountMock).toHaveBeenCalledWith({
+        where: { roomId },
+      });
+
+      expect(voteDeleteManyMock).not.toHaveBeenCalled();
+      expect(clueDeleteManyMock).not.toHaveBeenCalled();
+      expect(gameRoundDeleteManyMock).not.toHaveBeenCalled();
+      expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
+      expect(gameDeleteManyMock).not.toHaveBeenCalled();
+      expect(roomDeleteManyMock).not.toHaveBeenCalled();
     });
 
     it('does not publish room.finished twice for duplicate notifications', async () => {
