@@ -19,8 +19,6 @@ export default function RoomsPage() {
   const { user } = useAuth();
   const [rejoinPath, setRejoinPath] = useState<string | null>(null);
 
-  // If we saved a room earlier, ask the backend whether it still exists
-  // and whether we are still in it. Only then show the "Rejoin" button.
   useEffect(() => {
     if (!user) return;
     const saved = getCurrentRoom(user.id);
@@ -108,10 +106,8 @@ export default function RoomsPage() {
           Gather your teammates. Only one of you will be a spy !
         </p>
         <div className="mx-auto flex  w-full max-w-5xl flex-col gap-6 px-0 py-8 xl:mt-40">
-          {/* forms */}
 
           <div className="grid w-full grid-cols-1 items-stretch gap-6 xl:grid-cols-2">
-            {/* create form */}
             <form
               onSubmit={handleCreate}
               className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950/95 to-slate-900/95 p-5 sm:p-8"
@@ -155,7 +151,6 @@ export default function RoomsPage() {
                   onChange={(e) => setPlayers(Number(e.target.value))}
                   className="h-11 w-full self-end rounded-lg border border-slate-700 bg-slate-900 px-3 sm:w-auto"
                 >
-                  <label>Players</label>
                   {Array.from({ length: 6 }, (_, i) => (
                     <option className="bg-slate-800" key={i + 1} value={i + 3}>
                       {i + 3} players
@@ -194,7 +189,6 @@ export default function RoomsPage() {
               </button>
             </form>
 
-            {/* join form */}
 
             <form
               onSubmit={handleJoin}

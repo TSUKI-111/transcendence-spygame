@@ -15,7 +15,6 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
 
   return (
     <div className="flex w-full flex-1 flex-col items-center gap-10 px-4 py-8 text-white">
-      {/* players row */}
       <div className="flex flex-wrap justify-center gap-6 sm:gap-10">
         {players.map((player) => {
           const isMe = player.id === meId;
@@ -38,7 +37,6 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
         })}
       </div>
 
-      {/* role card */}
       <div
         className={`flex w-full max-w-lg flex-col items-center gap-4 rounded-2xl border bg-linear-to-b from-indigo-950 to-slate-900 p-6 text-center sm:p-10 ${
           isDetective ? "border-lime-300/40" : "border-violet-500/40"

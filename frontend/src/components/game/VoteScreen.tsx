@@ -9,8 +9,9 @@ type Props = {
   meId: number;
   secondsLeft: number;
   totalSeconds: number;
-  onSubmitVote: (targetUserId: number) => void;
+  onSubmitVote: (targetUserId: number, onRejected: () => void) => void;
   roomId: string;
+  alreadyVoted?: boolean;
 };
 
 export default function VoteScreen({
@@ -20,12 +21,13 @@ export default function VoteScreen({
   secondsLeft,
   totalSeconds,
   onSubmitVote,
+  alreadyVoted,
 }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   const me = players.find((p) => p.id === meId);
-  const canVote = !!me && !me.out && !submitted;
+  const canVote = !!me && !me.out && !submitted && !alreadyVoted;
 
   function handleSelect(player: GamePlayerView) {
     if (!canVote || player.out) return;
@@ -34,7 +36,7 @@ export default function VoteScreen({
 
   function handleSubmit() {
     if (!canVote || selectedId === null) return;
-    onSubmitVote(selectedId);
+    onSubmitVote(selectedId, () => setSubmitted(false));
     setSubmitted(true);
   }
 
@@ -45,7 +47,6 @@ export default function VoteScreen({
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4 text-white sm:p-6">
-      {/* timer bar */}
       <div
         id="timer"
         className="flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 px-6 py-4"
@@ -59,7 +60,7 @@ export default function VoteScreen({
             {display}
           </p>
         </div>
-        <div className="h-1.5 w-full rounded-full bg-slate-950">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-950">
           <div
             className="h-1.5 rounded-full bg-lime-300 transition-all duration-1000"
             style={{ width: `${percent}%` }}
@@ -76,7 +77,6 @@ export default function VoteScreen({
         </p>
       </div>
 
-      {/* suspect cards */}
       <div
         id="player-cards"
         className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6"
@@ -142,7 +142,7 @@ export default function VoteScreen({
         disabled={!canVote || selectedId === null}
         className="flex h-12 items-center justify-center gap-2 rounded-lg bg-lime-300 px-10 font-extrabold text-slate-900 hover:opacity-90 disabled:opacity-40"
       >
-        {submitted ? "Vote Locked" : "Lock In Vote"}
+        {submitted || alreadyVoted ? "Vote Locked" : "Lock In Vote"}
       </button>
     </div>
   );
