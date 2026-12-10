@@ -21,18 +21,16 @@ export default function RegisterPage() {
 
   async function Handlesubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    console.log(username);
-    console.log(email);
 
     if (pass1 !== pass2) {
-      setError("nomatch");
+      setError("Passwords do not match");
       return;
     }
 
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
-        headers: { "Content-type": "application/json " },
+        headers: { "Content-type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
           username,
@@ -63,86 +61,101 @@ export default function RegisterPage() {
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
-      {/* left saide panel  */}
+      {/* left side panel — large screens only */}
       <div
-        className="flex flex-col justify-between w-1/2 bg-slate-950 bg-cover bg-contain text-white bg-no-repeat"
+        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-center bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
         style={{ backgroundImage: `url(${regimg})` }}
       >
         <h1 className="text-4xl">
-          SPY <span className="text-violet-500"> GAME </span>{" "}
+          SPY <span className="text-violet-500">GAME</span>
         </h1>
-        <div className="relative max-w-xl flex flex-col mb-16">
-          <h1 className="text-6xl font-extrabold leading-tight mt-20 mb-8">
+        <div className="flex max-w-xl flex-col">
+          <h1 className="mb-6 text-5xl font-extrabold leading-tight xl:text-6xl">
             JOIN <br />
             <span className="text-lime-400">THE AGENCY</span>
           </h1>
-          <p className="text-purple-200"> Strangers today. </p>
+          <p className="text-purple-200">Strangers today.</p>
           <p className="text-purple-200">May become allies tomorrow.</p>
         </div>
       </div>
-      {/* register page */}
-      <div className="flex flex-1 flex-col items-center justify-center ">
-        <div className="flex flex-col border border-slate-700 shadow-lg p-10 rounded-xl">
-          <h1 className="flex text-4xl font-extrabold leading-tight mt-6">
+
+      {/* register form */}
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
+        <h1 className="mb-6 text-3xl lg:hidden">
+          SPY <span className="text-violet-500">GAME</span>
+        </h1>
+
+        <div className="flex w-full max-w-md flex-col rounded-xl border border-slate-700 p-6 shadow-lg sm:p-10">
+          <h2 className="text-3xl font-extrabold leading-tight sm:text-4xl">
             Create an account
-          </h1>
-          <h1 className="text-gray-400">Join the agency to show your skills</h1>
+          </h2>
+          <p className="mb-4 text-gray-400">
+            Join the agency to show your skills
+          </p>
+
           <form
             onSubmit={(e) => Handlesubmit(e)}
-            className="flex flex-col leading-normal m-2 justify-center rounded-full"
+            className="flex flex-col gap-3"
           >
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={userimg} className="flex w-6 h-6 items-center mr-2" />
+            <div className="flex items-center gap-2 rounded border border-slate-700 bg-slate-900 p-2">
+              <img src={userimg} className="h-6 w-6 shrink-0" />
               <input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="username"
-                className="w-full"
-              ></input>
+                className="w-full bg-transparent outline-none"
+              />
             </div>
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={userimg} className="flex w-6 h-6 items-center mr-2" />
+            <div className="flex items-center gap-2 rounded border border-slate-700 bg-slate-900 p-2">
+              <img src={userimg} className="h-6 w-6 shrink-0" />
               <input
                 type="text"
                 value={displayname}
                 onChange={(e) => setDisplayname(e.target.value)}
                 placeholder="displayname"
-                className="w-full"
-              ></input>
+                className="w-full bg-transparent outline-none"
+              />
             </div>
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={mailimg} className="flex w-6 h-6 items-center mr-2" />
+            <div className="flex items-center gap-2 rounded border border-slate-700 bg-slate-900 p-2">
+              <img src={mailimg} className="h-6 w-6 shrink-0" />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setMail(e.target.value)}
                 placeholder="email address"
-                className="w-full"
-              ></input>
+                className="w-full bg-transparent outline-none"
+              />
             </div>
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={passimg} className="flex w-6 h-6 items-center mr-2" />
+            <div
+              className={`flex items-center gap-2 rounded border bg-slate-900 p-2 ${error ? "border-red-500" : "border-slate-700"}`}
+            >
+              <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
                 type="password"
                 value={pass1}
                 onChange={(e) => setPass1(e.target.value)}
                 placeholder="password"
-                className={"w-full " + (error ? "border-red-500" : "")}
-              ></input>
+                className="w-full bg-transparent outline-none"
+              />
             </div>
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={passimg} className="flex w-6 h-6 items-center mr-2" />
+            <div
+              className={`flex items-center gap-2 rounded border bg-slate-900 p-2 ${error ? "border-red-500" : "border-slate-700"}`}
+            >
+              <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
                 type="password"
                 value={pass2}
                 onChange={(e) => setPass2(e.target.value)}
                 placeholder="confirm password"
-                className={"w-full " + (error ? "border-red-500" : "")}
-              ></input>
+                className="w-full bg-transparent outline-none"
+              />
             </div>
+
             {error && <p className="text-sm text-red-400">{error}</p>}
-            <div className="flex flex-wrap gap-3">
+
+            <p className="mt-2 text-sm text-slate-300">Choose your avatar</p>
+            <div className="grid grid-cols-4 justify-items-center gap-3">
               {Object.entries(AVATARS).map(([id, src]) => (
                 <button
                   type="button"
@@ -152,22 +165,23 @@ export default function RegisterPage() {
                 >
                   <img
                     src={src}
-                    className="h-14 w-14 rounded-full object-cover"
+                    className="h-12 w-12 rounded-full object-cover sm:h-14 sm:w-14"
                   />
                 </button>
               ))}
             </div>
+
             <button
               type="submit"
-              className="border font-semibold border-slate-900 rounded-xl w-full mt-2 h-10 p-6 flex justify-center items-center shadow-lg bg-violet-500"
+              className="mt-2 flex h-12 w-full items-center justify-center rounded-xl border border-slate-900 bg-violet-500 font-semibold shadow-lg"
             >
               CREATE ACCOUNT
             </button>
-            <div className="mt-7 h-0.5 w-full bg-slate-600" />
-            <div className="flex flex-row p-1 m-6">
+
+            <div className="mt-4 h-0.5 w-full bg-slate-600" />
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
               <p>Already registered?</p>
-              <NavLink className="ml-3 text-violet-500" to="/login">
-                {" "}
+              <NavLink className="text-violet-500" to="/login">
                 login here !
               </NavLink>
             </div>

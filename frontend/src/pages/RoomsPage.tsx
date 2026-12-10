@@ -62,7 +62,7 @@ export default function RoomsPage() {
   if (state === "error") return <p>Could not load rooms.</p>;
   if (rooms.length === 0) return <p>No rooms yet.</p>;
   return (
-    <main className="flex min-h-screen flex-col gap-4 p-4 text-white sm:p-6 lg:p-8">
+    <main className="flex flex-1 flex-col gap-4 p-4 text-white sm:p-6 lg:p-8">
       <div>
         <h1 className="text-4xl font-bold sm:text-5xl lg:text-6xl">
           Join a room

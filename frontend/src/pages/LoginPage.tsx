@@ -25,16 +25,14 @@ export default function LoginPage() {
         credentials: "same-origin",
         body: JSON.stringify({ email, password }),
       });
-      if (res.status == 200) {
+      if (res.status === 200) {
         await loadUser();
         navigate("/play");
         return;
       }
       const data = await res.json();
       if (res.status === 401) {
-        setErrorMsg(
-          "incorrect credentials, missing session, invalid or expired session.",
-        );
+        setErrorMsg("Incorrect email or password");
       } else {
         setErrorMsg(
           Array.isArray(data.message) ? data.message.join(", ") : data.message,
@@ -46,16 +44,16 @@ export default function LoginPage() {
   }
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
-      {/* left saide panel  */}
+      {/* left side panel — large screens only */}
       <div
-        className="flex flex-col justify-between w-1/2 bg-slate-950 bg-cover bg-contain text-white bg-no-repeat"
+        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-center bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
         style={{ backgroundImage: `url(${loginimg})` }}
       >
         <h1 className="text-4xl">
-          SPY <span className="text-violet-500"> GAME </span>{" "}
+          SPY <span className="text-violet-500">GAME</span>
         </h1>
-        <div className="relative max-w-xl flex flex-col mb-16">
-          <h1 className="text-6xl font-extrabold leading-tight mt-20 mb-8">
+        <div className="flex max-w-xl flex-col">
+          <h1 className="mb-6 text-5xl font-extrabold leading-tight xl:text-6xl">
             OBSERVE
             <br /> DISCUSS <br />
             <span className="text-lime-400">UNMASK</span>
@@ -67,55 +65,59 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* right side page */}
-      <div className="flex flex-1 flex-col items-center justify-center ">
-        <div className="flex flex-col border border-slate-700 shadow-lg p-10 rounded-xl">
-          <h1 className="flex text-4xl font-extrabold leading-tight mt-6 justify-">
-            Welcome back!{" "}
-          </h1>
-          <h1 className="text-gray-400">
+      {/* login form */}
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
+        <h1 className="mb-6 text-3xl lg:hidden">
+          SPY <span className="text-violet-500">GAME</span>
+        </h1>
+
+        <div className="flex w-full max-w-md flex-col rounded-xl border border-slate-700 p-6 shadow-lg sm:p-10">
+          <h2 className="text-3xl font-extrabold leading-tight sm:text-4xl">
+            Welcome back!
+          </h2>
+          <p className="mb-4 text-gray-400">
             Reconnect to continue the investigation.
-          </h1>
-          <form
-            onSubmit={handleSubmit}
-            className="flex flex-col leading-normal m-2 justify-center rounded-full"
-          >
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={mailimg} className=" flex w-6 h-6 items-center mr-2" />
+          </p>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+            <div
+              className={`flex items-center gap-2 rounded border bg-slate-900 p-2 ${errMsg ? "border-red-500" : "border-slate-700"}`}
+            >
+              <img src={mailimg} className="h-6 w-6 shrink-0" />
               <input
+                type="email"
                 placeholder="Email"
                 value={email}
-                onChange={(e) => {
-                  setMail(e.target.value);
-                }}
-                className="w-full"
-              ></input>
+                onChange={(e) => setMail(e.target.value)}
+                className="w-full bg-transparent outline-none"
+              />
             </div>
-            <div className="flex bg-slate-900 border mb-3 w-full rounded border-slate-700 p-2">
-              <img src={passimg} className=" flex w-6 h-6 mr-2 items-center" />
+            <div
+              className={`flex items-center gap-2 rounded border bg-slate-900 p-2 ${errMsg ? "border-red-500" : "border-slate-700"}`}
+            >
+              <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
-                placeholder="Password"
                 type="password"
+                placeholder="Password"
                 value={password}
-                onChange={(e) => {
-                  setPass(e.target.value);
-                }}
-                className="w-full"
-              ></input>
+                onChange={(e) => setPass(e.target.value)}
+                className="w-full bg-transparent outline-none"
+              />
             </div>
+
             {errMsg && <p className="text-sm text-red-400">{errMsg}</p>}
 
             <button
               type="submit"
-              className="border font-semibold border-slate-900 rounded-xl w-full mt-2 h-10 p-6 flex justify-center items-center shadow-lg bg-violet-500"
+              className="mt-2 flex h-12 w-full items-center justify-center rounded-xl border border-slate-900 bg-violet-500 font-semibold shadow-lg"
             >
               LOGIN
             </button>
-            <div className="mt-7 h-0.5 w-full bg-slate-600" />
-            <div className="flex flex-row p-1 m-6">
-              <p>Not registered yet ? </p>
-              <NavLink className="ml-3 text-violet-500" to="/register">
-                {" "}
+
+            <div className="mt-4 h-0.5 w-full bg-slate-600" />
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <p>Not registered yet?</p>
+              <NavLink className="text-violet-500" to="/register">
                 register here !
               </NavLink>
             </div>
