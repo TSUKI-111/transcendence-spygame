@@ -72,7 +72,6 @@ export default function RoomsPage() {
         </p>
       </div>
 
-      {/* SEARCH BUTTON  */}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* <div className="flex flex-col"> */}
@@ -102,7 +101,6 @@ export default function RoomsPage() {
         </button>
       </div>
 
-      {/* rooms  */}
 
       <div className="flex flex-col gap-4">
         {searchedRooms.map((room) => (

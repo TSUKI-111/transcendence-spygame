@@ -7,9 +7,7 @@ import { useRef } from "react";
 type Props = {
   roomId: string | undefined;
   meId: number;
-  // optional: shows the "N ONLINE" pill when given
   onlineCount?: number;
-  // optional: on xl, fill the parent's height instead of a fixed 75vh
   stretch?: boolean;
 }
 

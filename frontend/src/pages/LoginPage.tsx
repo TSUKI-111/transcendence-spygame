@@ -49,7 +49,6 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
-      {/* left side panel — large screens only */}
       <div
         className="hidden flex-col justify-between bg-slate-950 bg-cover bg-center bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
         style={{ backgroundImage: `url(${loginimg})` }}
@@ -70,7 +69,6 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* login form */}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
         <h1 className="mb-6 text-3xl lg:hidden">
           SPY <span className="text-violet-500">GAME</span>

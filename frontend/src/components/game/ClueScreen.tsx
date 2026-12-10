@@ -11,7 +11,6 @@ type Props = {
   totalSeconds: number;
   error: string | null;
   onSubmitClue: (text: string) => void;
-  // optional: GamePage can pass these to fill the pill and the secret-word row
   roundNumber?: number;
   secretWord?: string | null;
 };
@@ -27,33 +26,36 @@ export default function ClueScreen({
   secretWord = null,
 }: Props) {
   const [typed, setTyped] = useState("");
+  const [sending, setSending] = useState(false);
 
   const me = players.find((p) => p.id === meId);
   const others = players.filter((p) => p.id !== meId);
   const activePlayers = players.filter((p) => !p.out);
   const myClue = clues.find((c) => c.userId === meId)?.clue;
+  const sentCount = clues.filter((c) =>
+    activePlayers.some((p) => p.id === c.userId),
+  ).length;
   const progress =
-    activePlayers.length > 0 ? (clues.length / activePlayers.length) * 100 : 0;
+    activePlayers.length > 0 ? (sentCount / activePlayers.length) * 100 : 0;
 
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const text = typed.trim();
     if (!text || myClue) return;
     onSubmitClue(text);
+    setSending(true);
   }
 
   if (!me) return <p>Loading...</p>;
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4 text-white sm:p-6">
-      {/* round pill */}
       <div className="flex items-center gap-2 rounded-full border border-violet-500/40 bg-slate-950 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-300 sm:text-xs">
         <span className="h-1.5 w-1.5 rounded-full bg-lime-300" />
         Round {roundNumber} · Clue submission
       </div>
 
       <div className="grid w-full max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* left card: submit */}
         <form
           onSubmit={handleSubmit}
           className="flex flex-col gap-4 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 p-5 sm:p-6"
@@ -105,7 +107,7 @@ export default function ClueScreen({
 
           <button
             type="submit"
-            disabled={!!myClue || !!me.out}
+            disabled={!!myClue || !!me.out || (sending && !error)}
             className="flex h-12 items-center justify-center gap-2 rounded-lg bg-lime-300 font-bold text-slate-900 hover:opacity-90 disabled:opacity-40"
           >
             <svg
@@ -122,7 +124,6 @@ export default function ClueScreen({
           {error && <p className="text-sm text-red-400">{error}</p>}
         </form>
 
-        {/* right card: clues received */}
         <div className="flex flex-col gap-4 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -132,7 +133,7 @@ export default function ClueScreen({
               </p>
             </div>
             <p className="text-xl font-bold tabular-nums">
-              {clues.length} /{" "}
+              {sentCount} /{" "}
               <span className="text-lime-300">{activePlayers.length}</span>
             </p>
           </div>
@@ -145,7 +146,6 @@ export default function ClueScreen({
           </div>
 
           <div id="player-list" className="flex flex-col gap-2">
-            {/* my row */}
             <div className="flex items-center gap-3 rounded-lg border border-violet-500/60 bg-violet-800/40 p-3">
               <img
                 src={avatarSrc(me.avatarId)}
@@ -162,7 +162,6 @@ export default function ClueScreen({
               </span>
             </div>
 
-            {/* other players */}
             {others.map((player) => {
               const sent = clues.some((c) => c.userId === player.id);
               const status = player.out
@@ -202,7 +201,7 @@ export default function ClueScreen({
                         <circle cx="12" cy="12" r="9" />
                         <path d="M8 12l3 3 5-6" />
                       </svg>
-                      Ready
+                      {secretWord ? "Ready" : clues.find((c) => c.userId === player.id)?.clue}
                     </span>
                   ) : (
                     !player.out && (

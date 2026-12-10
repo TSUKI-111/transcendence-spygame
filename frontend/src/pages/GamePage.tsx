@@ -49,11 +49,10 @@ export default function GamePage() {
   const [roleSeen, setRoleSeen] = useState(false);
 
   useEffect(() => {
-    const id = setTimeout(() => setRoleSeen(true), 10000);
+    const id = setTimeout(() => setRoleSeen(true), 4000);
     return () => clearTimeout(id);
   }, []);
 
-  // Remember this game so the Play page can offer "Rejoin".
   useEffect(() => {
     if (!user || !roomId || !gameId) return;
     saveCurrentRoom(user.id, roomId, `/rooms/${roomId}/game/${gameId}`);
@@ -74,8 +73,6 @@ export default function GamePage() {
     navigate("/play");
   }
 
-  if (!roomId || !gameId) return <p>Invalid game link</p>;
-
   useEffect(() => {
     if (!roomId) return;
     fetch(`/api/rooms/${roomId}`)
@@ -85,6 +82,8 @@ export default function GamePage() {
       })
       .catch(() => {});
   }, [roomId]);
+
+  if (!roomId || !gameId) return <p>Invalid game link</p>;
 
   const phase: Phase = finalResult
     ? "RESULT"
@@ -118,7 +117,7 @@ export default function GamePage() {
 
   if (!user) return <div> loading failed .... </div>;
   return (
-    <main className="flex min-h-screen flex-col p-4 text-white sm:p-6">
+    <main className="flex min-h-screen bg-slate-800 flex-col p-4 text-white sm:p-6">
       <div
         id="game header"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-500/20 pb-4"
@@ -128,7 +127,6 @@ export default function GamePage() {
           lobby
         </h1>
 
-        {/* stepper */}
         <div className="order-3 flex w-full flex-wrap items-center justify-center gap-2 sm:gap-3 xl:order-2 xl:w-auto xl:justify-start">
           {steps.map((step, i) => {
             const isActive = i === currentStep;
@@ -167,7 +165,6 @@ export default function GamePage() {
           })}
         </div>
 
-        {/* player chip */}
         <div className="order-2 flex shrink-0 items-center gap-2 xl:order-3">
           <img
             src={avatarSrc(user.avatarId)}
@@ -240,6 +237,11 @@ export default function GamePage() {
           totalSeconds={phaseTotal}
           onSubmitVote={submitVote}
           roomId={roomId}
+          alreadyVoted={
+            myState?.hasSubmittedVote &&
+            myState.phase === "VOTING" &&
+            myState.roundNumber === phaseEvent?.roundNumber
+          }
         />
       )}
       {shownPhase === "RESULT" && finalResult && (
@@ -253,8 +255,10 @@ export default function GamePage() {
       {shownPhase !== "RESULT" && (
         <button
           type="button"
-          onClick={leaveAfterGame}
-          className="mt-8 self-start rounded-lg border border-red-500/50 px-3 py-2 text-sm text-red-400 sm:mt-12"
+          onClick={() => {
+            if (window.confirm("Leave the game?")) leaveAfterGame();
+          }}
+          className="mt-8 self-start cursor-pointer rounded-lg border hover:text-black hover:bg-lime-300 border-red-500/50 px-3 py-2 text-sm text-red-400 sm:mt-12"
         >
           Leave game
         </button>
