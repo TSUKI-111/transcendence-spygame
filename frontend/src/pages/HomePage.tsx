@@ -35,7 +35,6 @@ if (user) {
       className="flex min-h-screen flex-col bg-slate-950 bg-cover bg-center bg-no-repeat text-white"
       style={{ backgroundImage: `url(${img})` }}
     >
-      {/* top bar */}
       <header className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
         <h1 className="order-1 text-3xl sm:text-5xl">
           SPY <span className="text-violet-500">GAME</span>
@@ -96,7 +95,6 @@ if (user) {
         </div>
       </header>
 
-      {/* hero */}
       <div className="max-w-xl px-6">
         <h1 className="mt-10 mb-6 text-4xl font-extrabold leading-tight sm:mt-20 sm:mb-8 sm:text-5xl lg:text-6xl">
           EVERY WORD <br /> CAN MAKE YOU <br />
@@ -108,7 +106,6 @@ if (user) {
         </p>
       </div>
 
-      {/* feature boxes */}
       <div className="mt-8 grid flex-1 grid-cols-1 items-end gap-4 px-6 pb-10 md:grid-cols-3">
         {[
           { icon: clue_icn, title: "Clues", text: "find the secret word" },

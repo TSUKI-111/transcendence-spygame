@@ -30,6 +30,7 @@ export function useGame(
   const [clueError, setClueError] = useState<string | null>(null);
   const [myState, setMyState] = useState<PlayerGameState | null>(null);
   const [finalResult, setFinalResult] = useState<ClientGameResult | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   function submitClue(text: string) {
     setClueError(null);
@@ -42,15 +43,23 @@ export function useGame(
     );
   }
 
-  function submitVote(targetUserId: number) {
-    socket.emit("game.submit_vote", { gameId, targetUserId });
+  function submitVote(targetUserId: number, onRejected: () => void) {
+    socket.emit(
+      "game.submit_vote",
+      { gameId, targetUserId },
+      (res: GameActionResponse) => {
+        if (!res.ok) onRejected();
+      },
+    );
   }
 
   useEffect(() => {
     if (!roomId) return;
     fetch(`/api/rooms/${roomId}`)
-      .then((res) => res.json())
-      .then((data) => setPlayers(data.players));
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setPlayers(data.players);
+      });
   }, [roomId]);
 
   useEffect(() => {
@@ -58,11 +67,20 @@ export function useGame(
 
     function loadState() {
       socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
-        console.log("get_state response:", res);
-        if (!res.ok) return;
+        if (!res.ok) {
+          setLoadError(res.error.message);
+          return;
+        }
         const s = res.state;
         setMyState(s);
         setFinalResult(s.finalResult);
+        setClues(s.clues.map((c) => ({ ...c, roomId: roomId! })));
+        for (const p of s.players) {
+          const status = p.participationStatus;
+          if (status !== "ACTIVE") {
+            setOutStatus((prev) => ({ ...prev, [p.userId]: status }));
+          }
+        }
         if (
           roomId &&
           gameId &&
@@ -146,6 +164,7 @@ export function useGame(
     clueError,
     myState,
     finalResult,
+    loadError,
     submitClue,
     submitVote,
   };

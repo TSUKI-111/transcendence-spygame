@@ -30,7 +30,6 @@ export default function DiscussionScreen({
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 text-white sm:p-6 xl:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-6">
-        {/* timer bar */}
         <div
           id="timer"
           className="flex flex-col gap-2 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 px-6 py-4"
@@ -44,7 +43,7 @@ export default function DiscussionScreen({
               {display}
             </p>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-950">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-950">
             <div
               className="h-1.5 rounded-full bg-lime-300 transition-all duration-1000"
               style={{ width: `${percent}%` }}
@@ -52,7 +51,6 @@ export default function DiscussionScreen({
           </div>
         </div>
 
-        {/* title */}
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold sm:text-2xl">
@@ -69,7 +67,6 @@ export default function DiscussionScreen({
           )}
         </div>
 
-        {/* clue cards */}
         <div
           id="player-cards"
           className="grid grid-cols-1 gap-4 sm:grid-cols-3"

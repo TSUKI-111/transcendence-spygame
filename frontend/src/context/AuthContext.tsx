@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     method: "POST",
     credentials: "same-origin",
   });
-  if (res.ok) setUser(null);   // only clear when the server confirms
+  if (res.ok) setUser(null);
 }
 
   return (
