@@ -211,60 +211,139 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createRoom(dto: CreateRoomDto, userId: number) {
-    const member = await this.prisma.roomPlayer.findUnique({
-      where: { userId },
-      select: {
-        roomId: true,
-        room: {
-          select: {
-            status: true,
-          },
-        },
-      },
-    });
-
-    if (member) {
-      if (
-        member.room.status === 'WAITING' ||
-        member.room.status === 'IN_GAME'
-      ) {
-        throw new ConflictException(
-          'You are already a member of an active room',
-        );
-      }
-
-      await this.prisma.roomPlayer.deleteMany({
-        where: {
-          userId,
-          roomId: member.roomId,
-        },
-      });
-    }
     let code: string | undefined;
     let hash: string | undefined;
+
     if (dto.is_private === true) {
       code = generateInviteCode();
       hash = hashInviteCode(code);
     }
 
-    const data = {
-      name: dto.name,
-      maxPlayers: dto.maxPlayers,
-      isPrivate: dto.is_private,
-      hostId: userId,
-      inviteCode: hash ?? null,
-      players: { create: { userId } },
-    };
+    let previousRoomId: string | undefined;
 
-    const room = await this.prisma.room.create({ data: data });
-    const { inviteCode: _hash, ...roomWithoutHash } = room;
-    if (code !== undefined) {
-      return {
-        room: roomWithoutHash,
-        inviteCode: code,
-      };
+    try {
+      const room = await this.prisma.$transaction(
+        async (tx) => {
+          const member = await tx.roomPlayer.findUnique({
+            where: { userId },
+            select: {
+              roomId: true,
+              room: {
+                select: {
+                  status: true,
+                },
+              },
+            },
+          });
+
+          if (member) {
+            if (
+              member.room.status === 'WAITING' ||
+              member.room.status === 'IN_GAME'
+            ) {
+              throw new ConflictException(
+                'You are already a member of an active room',
+              );
+            }
+
+            // The previous room is terminal. Remove only this user's
+            // membership; terminal room cleanup happens after commit.
+            await tx.roomPlayer.deleteMany({
+              where: {
+                userId,
+                roomId: member.roomId,
+              },
+            });
+
+            previousRoomId = member.roomId;
+          }
+
+          return tx.room.create({
+            data: {
+              name: dto.name,
+              maxPlayers: dto.maxPlayers,
+              isPrivate: dto.is_private,
+              hostId: userId,
+              inviteCode: hash ?? null,
+              players: {
+                create: { userId },
+              },
+            },
+          });
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
+      );
+
+      // Cleanup is best-effort: a cleanup failure must not make the client
+      // believe that room creation failed after the transaction committed.
+      if (previousRoomId) {
+        try {
+          const previousRoom = await this.prisma.room.findUnique({
+            where: { id: previousRoomId },
+            select: { game: { select: { id: true } } },
+          });
+
+          if (previousRoom?.game) {
+            await this.cleanupTerminalGameAndRoom(
+              previousRoom.game.id,
+              previousRoomId,
+            );
+          } else {
+            // A terminal room without a Game may also be empty now.
+            await this.prisma.room.deleteMany({
+              where: {
+                id: previousRoomId,
+                status: 'FINISHED',
+                players: { none: {} },
+              },
+            });
+          }
+        } catch (cleanupError: unknown) {
+          this.logger.warn(
+            `Could not clean up previous room ${previousRoomId}: ${
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError)
+            }`,
+          );
+        }
+      }
+
+      const { inviteCode: _hash, ...roomWithoutHash } = room;
+
+      if (code !== undefined) {
+        return {
+          room: roomWithoutHash,
+          inviteCode: code,
+        };
+      }
+
+      return { room: roomWithoutHash };
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException(
+            'You are already a member of a room or the room conflicts with an existing record',
+          );
+        }
+
+        if (error.code === 'P2034') {
+          throw new ConflictException(
+            'Concurrent room modification. Please retry.',
+          );
+        }
+
+        if (error.code === 'P2024') {
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+        }
+      }
+
+      throw error;
     }
-    return { room: roomWithoutHash };
   }
 
   async findAll() {

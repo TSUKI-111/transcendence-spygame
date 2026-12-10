@@ -19,6 +19,7 @@ interface TestFixture {
   startRoomId?: string;
   startHostId?: number;
   startPlayerIds: number[];
+  createRoomUserId?: number;
 }
 
 let prisma: PrismaService | undefined;
@@ -184,6 +185,27 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
     });
 
     startFixture.startRoomId = startRoom.id;
+
+    // S44: fixture dédiée à la création concurrente.
+    const createRoomFixture: TestFixture = {
+      candidateIds: [],
+      startPlayerIds: [],
+    };
+
+    fixtures.push(createRoomFixture);
+
+    const createRunId = randomBytes(6).toString('hex');
+
+    const createRoomUser = await db.user.create({
+      data: {
+        username: `s44_${createRunId}_user`,
+        displayName: `S44 User ${createRunId.slice(0, 8)}`,
+        email: `s44_${createRunId}_user@test.local`,
+        passwordHash: 'integration-test-hash',
+      },
+    });
+
+    createRoomFixture.createRoomUserId = createRoomUser.id;
   });
 
   afterAll(async () => {
@@ -217,6 +239,20 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
             ...(fixture.roomId ? [fixture.roomId] : []),
             ...(fixture.startRoomId ? [fixture.startRoomId] : []),
           ];
+          // Collecter également les Rooms créées par S44.
+          if (fixture.createRoomUserId !== undefined) {
+            const createdRooms = await db.room.findMany({
+              where: {
+                hostId: fixture.createRoomUserId,
+                name: {
+                  in: ['Concurrent Room A', 'Concurrent Room B'],
+                },
+              },
+              select: { id: true },
+            });
+
+            roomIds.push(...createdRooms.map((room) => room.id));
+          }
 
           // 2. Supprimer d'abord les associations room-player.
 
@@ -300,6 +336,9 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
             ...(fixture.hostId !== undefined ? [fixture.hostId] : []),
             ...fixture.startPlayerIds,
             ...(fixture.startHostId !== undefined ? [fixture.startHostId] : []),
+            ...(fixture.createRoomUserId !== undefined
+              ? [fixture.createRoomUserId]
+              : []),
           ];
 
           if (userIds.length > 0) {
@@ -425,5 +464,73 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
     });
 
     expect(finalRoom?.status).toBe('IN_GAME');
+  });
+
+  it('S44: should allow only one concurrent room creation per user', async () => {
+    const fixture = fixtures[ROUND_COUNT + 1];
+    const service = roomsService;
+
+    expect(fixture).toBeDefined();
+
+    if (fixture?.createRoomUserId === undefined || !service) {
+      throw new Error('S44 fixture was not initialized completely');
+    }
+
+    const userId = fixture.createRoomUserId;
+
+    const results = await Promise.allSettled([
+      service.createRoom(
+        {
+          name: 'Concurrent Room A',
+          maxPlayers: 6,
+          is_private: false,
+        },
+        userId,
+      ),
+      service.createRoom(
+        {
+          name: 'Concurrent Room B',
+          maxPlayers: 6,
+          is_private: false,
+        },
+        userId,
+      ),
+    ]);
+
+    const successes = results.filter((result) => result.status === 'fulfilled');
+    const failures = results.filter((result) => result.status === 'rejected');
+
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+
+    const rejected = failures[0];
+
+    expect(rejected).toBeDefined();
+
+    if (!rejected || rejected.status !== 'rejected') {
+      throw new Error('Expected one rejected room creation');
+    }
+
+    expect(rejected.reason).toBeInstanceOf(ConflictException);
+    expect(rejected.reason.getStatus()).toBe(409);
+
+    const memberships = await prisma!.roomPlayer.findMany({
+      where: { userId },
+      select: { roomId: true },
+    });
+
+    expect(memberships).toHaveLength(1);
+
+    const createdRooms = await prisma!.room.findMany({
+      where: {
+        hostId: userId,
+        name: {
+          in: ['Concurrent Room A', 'Concurrent Room B'],
+        },
+      },
+      select: { id: true },
+    });
+
+    expect(createdRooms).toHaveLength(1);
   });
 });
