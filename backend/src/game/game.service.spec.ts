@@ -45,6 +45,7 @@ describe('GameService', () => {
       findUnique: vi.fn(),
       updateMany: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
     $queryRaw: vi.fn(),
     clue: {
@@ -152,6 +153,7 @@ describe('GameService', () => {
     txMock.gamePlayer.updateMany.mockResolvedValueOnce({
       count: 0,
     });
+    txMock.gamePlayer.count.mockResolvedValue(1);
     txMock.gamePlayer.update.mockResolvedValueOnce({});
     txMock.gameRound.update.mockResolvedValueOnce({});
     txMock.gameRound.create.mockResolvedValueOnce({});
@@ -199,6 +201,7 @@ describe('GameService', () => {
     txMock.gamePlayer.findUnique.mockReset();
     txMock.gamePlayer.updateMany.mockReset();
     txMock.gamePlayer.update.mockReset();
+    txMock.gamePlayer.count.mockReset();
     txMock.clue.create.mockReset();
     txMock.vote.findMany.mockReset();
     txMock.vote.create.mockReset();
@@ -846,6 +849,163 @@ describe('GameService', () => {
 
   // ==========================================
 
+  it('keeps clue submission open when active players still need to submit', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    mockClueDatabase(roomId);
+
+    txMock.gamePlayer.count.mockResolvedValueOnce(1);
+
+    await service.submitClue(
+      gameId,
+      1,
+      'Water',
+      dbDeadline.getTime() - 10_000,
+    );
+
+    expect(txMock.gamePlayer.count).toHaveBeenCalledWith({
+      where: {
+        gameId,
+        participationStatus: 'ACTIVE',
+        clues: {
+          none: {
+            roundId: 88,
+          },
+        },
+      },
+    });
+
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.clue_submitted',
+      roomId,
+      payload: {
+        gameId,
+        roundNumber: 1,
+        userId: 1,
+        clue: 'Water',
+      },
+    });
+  });
+
+  it('starts discussion when all active players have submitted clues', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    const nowMs = dbDeadline.getTime() - 20_000;
+    const expectedDeadline = new Date(nowMs + 90_000);
+
+    mockClueDatabase(roomId);
+
+    txMock.gamePlayer.count.mockResolvedValueOnce(0);
+
+    txMock.game.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    await service.submitClue(
+      gameId,
+      1,
+      'Water',
+      nowMs,
+    );
+
+    expect(txMock.game.updateMany).toHaveBeenCalledTimes(1);
+
+    expect(txMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'CLUE_SUBMISSION',
+        currentRoundNumber: 1,
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'DISCUSSION',
+        phaseEndsAt: expectedDeadline,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(2);
+
+    expect(eventsMock.publish).toHaveBeenNthCalledWith(1, {
+      name: 'game.clue_submitted',
+      roomId,
+      payload: {
+        gameId,
+        roundNumber: 1,
+        userId: 1,
+        clue: 'Water',
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenNthCalledWith(2, {
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'DISCUSSION',
+        roundNumber: 1,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
+  it('does not publish events when early discussion transition fails', async () => {
+    const gameId = randomUUID();
+
+    mockClueDatabase();
+
+    txMock.gamePlayer.count.mockResolvedValueOnce(0);
+
+    txMock.game.updateMany.mockResolvedValueOnce({
+      count: 0,
+    });
+
+    await expect(
+      service.submitClue(
+        gameId,
+        1,
+        'Water',
+        dbDeadline.getTime() - 10_000,
+      ),
+    ).rejects.toThrow('GAME_STATE_CHANGED');
+
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not check early completion when clue insertion fails', async () => {
+    const gameId = randomUUID();
+
+    mockClueDatabase();
+
+    prismaMock.clue.create.mockReset();
+
+    prismaMock.clue.create.mockRejectedValueOnce({
+      code: 'P2002',
+    });
+
+    prismaMock.clue.findUnique.mockResolvedValueOnce({
+      id: 100,
+    });
+
+    await expect(
+      service.submitClue(
+        gameId,
+        1,
+        'Water',
+        dbDeadline.getTime() - 10_000,
+      ),
+    ).rejects.toThrow('CLUE_ALREADY_SUBMITTED');
+
+    expect(txMock.gamePlayer.count).not.toHaveBeenCalled();
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
   it('saves a valid clue and trims spaces', async () => {
     mockClueDatabase();
     const gameId = randomUUID();
@@ -1009,7 +1169,7 @@ describe('GameService', () => {
       data: {
         phase: 'DISCUSSION',
         phaseEndsAt: new Date(
-          dbDeadline.getTime() + 120_000
+          dbDeadline.getTime() + 90_000
         ),
       },
     });
@@ -1077,7 +1237,7 @@ describe('GameService', () => {
 
     // The backend processes the transition 3 minutes late.
     const nowMs = dbDeadline.getTime() + 180_000;
-    const expectedDeadline = new Date(nowMs + 120_000);
+    const expectedDeadline = new Date(nowMs + 90_000);
 
     prismaMock.game.findUnique.mockResolvedValueOnce({
       roomId,
