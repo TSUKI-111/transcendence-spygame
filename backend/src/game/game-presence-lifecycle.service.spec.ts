@@ -1498,6 +1498,90 @@ it.each([
     expect(presence.unbindSocket(socket.id)).toBeNull();
   },
 );
+it('reconciles eligible players in non-terminal games after restart', async () => {
+  // Simulate a freshly restarted backend.
+  const presence = new GamePresenceService();
+
+  const prisma = {
+    game: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'game-1' },
+        { id: 'game-2' },
+      ]),
+    },
+  };
+
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockImplementation(async (gameId: string) =>
+        gameId === 'game-1' ? [42, 55] : [77],
+      ),
+    markDisconnected: vi.fn().mockResolvedValue(undefined),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    prisma as unknown as PrismaService,
+    new GameEventsService(),
+  );
+
+  await lifecycle.reconcileActiveGamesOnStartup();
+
+  expect(prisma.game.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        phase: {
+          notIn: ['FINISHED', 'TERMINATED'],
+        },
+      },
+    }),
+  );
+
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(3);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 42);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 55);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-2', 77);
+});
+
+it('propagates startup reconciliation failures', async () => {
+  const presence = new GamePresenceService();
+
+  const prisma = {
+    game: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'game-1' },
+      ]),
+    },
+  };
+
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockResolvedValue([42]),
+    markDisconnected: vi.fn()
+      .mockRejectedValue(new Error('DATABASE_UNAVAILABLE')),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    prisma as unknown as PrismaService,
+    new GameEventsService(),
+  );
+
+  await expect(
+    lifecycle.reconcileActiveGamesOnStartup(),
+  ).rejects.toThrow('GAME_PRESENCE_RECONCILIATION_FAILED');
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 42);
+});
 
 
 });

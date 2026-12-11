@@ -330,6 +330,34 @@ onModuleInit(): void {
             : String(result.reason),
         );
       }
+      const failed = results.some(
+        (result) => result.status === 'rejected');
+
+      if (failed) {
+        throw new Error(
+          `GAME_PRESENCE_RECONCILIATION_FAILED: ${gameId}`,
+        );
+      }
+    }
+  }
+
+  async reconcileActiveGamesOnStartup(): Promise<void> {
+    const games = await this.prisma.game.findMany({
+      where: {
+        phase: {
+          notIn: ['FINISHED', 'TERMINATED'],
+        },
+      },
+      select: {
+        id: true,
+      },
+      orderBy: {
+        id: 'asc',
+      },
+    });
+
+    for (const game of games) {
+      await this.reconcileStartedGameParticipants(game.id);
     }
   }
 
