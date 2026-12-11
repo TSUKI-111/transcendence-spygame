@@ -69,7 +69,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   private async deleteTerminalGameGraph(
     tx: GameGraphTransaction,
     gameId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // Restrict FKs: Votes/Clues -> GameRound & GamePlayer; GameRound -> Game
     // & GamePlayer; GamePlayer -> Game; Game -> Room.
     await tx.vote.deleteMany({
@@ -84,22 +84,24 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     await tx.gamePlayer.deleteMany({
       where: { gameId },
     });
-    await tx.game.deleteMany({
+    const deletedGame = await tx.game.deleteMany({
       where: { id: gameId },
     });
+
+    return deletedGame.count === 1;
   }
 
   private async cleanupTerminalGameAndRoom(
     gameId: string,
     roomId: string,
   ): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const deletedGameId = await this.prisma.$transaction(async (tx) => {
       const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
       `;
 
       if (lockedRoom.length === 0) {
-        return;
+        return null;
       }
 
       const room = await tx.room.findUnique({
@@ -108,7 +110,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (!room || room.status !== 'FINISHED') {
-        return;
+        return null;
       }
 
       const game = await tx.game.findUnique({
@@ -125,7 +127,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         game.roomId !== roomId ||
         !this.isTerminalGamePhase(game.phase)
       ) {
-        return;
+        return null;
       }
 
       // Preserve the game data while room members still need the final result.
@@ -134,10 +136,10 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (remainingPlayers > 0) {
-        return;
+        return null;
       }
 
-      await this.deleteTerminalGameGraph(tx, gameId);
+      const gameWasDeleted = await this.deleteTerminalGameGraph(tx, gameId);
 
       const deletedRoom = await tx.room.deleteMany({
         where: {
@@ -151,7 +153,17 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           'Room changed during terminal game cleanup',
         );
       }
+      return gameWasDeleted ? gameId : null;
     });
+    if (deletedGameId) {
+      await this.gameEventsService.publish({
+        name: 'game.deleted',
+        roomId,
+        payload: {
+          gameId: deletedGameId,
+        },
+      });
+    }
   }
 
   private async handleGameEnded(result: GameFinalResult): Promise<void> {
@@ -1049,7 +1061,11 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           }
 
           if (this.isTerminalGamePhase(room.game.phase)) {
-            await this.deleteTerminalGameGraph(tx, room.game.id);
+            const gameWasDeleted = await this.deleteTerminalGameGraph(
+              tx,
+              room.game.id,
+            );
+
             await tx.room.delete({
               where: { id: roomId },
             });
@@ -1058,6 +1074,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               roomDeleted: true as const,
               previousHostId,
               newHostId: null,
+              deletedGameId: gameWasDeleted ? room.game.id : null,
             };
           }
         }
@@ -1106,6 +1123,16 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           newHostId,
         };
       });
+
+      if ('deletedGameId' in result && result.deletedGameId) {
+        await this.gameEventsService.publish({
+          name: 'game.deleted',
+          roomId,
+          payload: {
+            gameId: result.deletedGameId,
+          },
+        });
+      }
 
       // 4. Publier les événements M4
       this.roomEventPublisher.publishPlayerLeft({
