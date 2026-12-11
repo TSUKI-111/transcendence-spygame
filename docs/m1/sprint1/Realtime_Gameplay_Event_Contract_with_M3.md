@@ -90,7 +90,7 @@ M5 implements these using the existing GameService methods.
 
 - `ROLE_ASSIGNMENT`: Automatic initial role assignment; no timer or player interaction.
 - `CLUE_SUBMISSION`: Shared 60-second clue phase.
-- `DISCUSSION`: Shared 120-second discussion phase.
+- `DISCUSSION`: Shared 90-second discussion phase.
 - `VOTING`: Shared 30-second voting phase.
 - `FINISHED`: Terminal state with a winner.
 - `TERMINATED`: Terminal state without a winner.

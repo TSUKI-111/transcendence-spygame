@@ -72,7 +72,7 @@ describe.skipIf(!databaseUrl)(
         const user = await prisma.user.create({
           data: {
             username: `it_${tag}_${i}`,
-            displayName: `Test Player ${i}`,
+            displayName: `Player_${tag.slice(0, 10)}_${i}`,
             email: `it_${tag}_${i}@example.test`,
             passwordHash: 'integration-test-only',
           },
@@ -569,6 +569,10 @@ it('rejects a vote when another transaction changes the phase', async () => {
     users[1].id,
   );
 
+  // Give the concurrent voting transaction time to attempt
+  // to acquire the game lock before the phase changes.
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
+
   // Let transaction A commit the phase change.
   releaseLock();
   await blocker;
@@ -855,6 +859,532 @@ it('keeps roles private during play and reveals the Spy after victory', async ()
       expect(player).not.toHaveProperty('role');
     }
   }
+});
+
+it('starts discussion early after all active players submit clues', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const initialGame = await prisma.game.findUniqueOrThrow({
+        where: { id: started.gameId },
+    });
+
+    const nowMs = Date.now();
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        await service.submitClue(
+            started.gameId, users[0].id, 'Beach', nowMs,
+        );
+
+        await service.submitClue(
+            started.gameId, users[1].id, 'Sand', nowMs,
+        );
+
+        // Discussion must not start before the last clue.
+        const waitingGame = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(waitingGame.phase).toBe('CLUE_SUBMISSION');
+        expect(waitingGame.phaseEndsAt).toEqual(
+            initialGame.phaseEndsAt,
+        );
+
+        await service.submitClue(
+            started.gameId, users[2].id, 'Ocean', nowMs,
+        );
+
+        const updatedGame = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(updatedGame.phase).toBe('DISCUSSION');
+        expect(updatedGame.currentRoundNumber).toBe(1);
+        expect(updatedGame.phaseEndsAt).toEqual(
+            new Date(nowMs + 90_000),
+        );
+
+        const round = await prisma.gameRound.findUniqueOrThrow({
+            where: {
+                gameId_number: {
+                    gameId: started.gameId,
+                    number: 1,
+                },
+            },
+        });
+
+        const clueCount = await prisma.clue.count({
+            where: { roundId: round.id },
+        });
+
+        expect(clueCount).toBe(3);
+
+        expect(listener).toHaveBeenCalledTimes(4);
+
+        expect(listener).toHaveBeenLastCalledWith({
+            name: 'game.phase_changed',
+            roomId: room.id,
+            payload: {
+                gameId: started.gameId,
+                phase: 'DISCUSSION',
+                roundNumber: 1,
+                phaseEndsAt: new Date(nowMs + 90_000).toISOString(),
+            },
+        });
+    } finally {
+        unsubscribe();
+    }
+});
+
+it('starts discussion only once when all players submit clues concurrently', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const nowMs = Date.now();
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        const results = await Promise.allSettled([
+            service.submitClue(
+                started.gameId, users[0].id, 'Beach', nowMs,
+            ),
+            service.submitClue(
+                started.gameId, users[1].id, 'Sand', nowMs,
+            ),
+            service.submitClue(
+                started.gameId, users[2].id, 'Ocean', nowMs,
+            ),
+        ]);
+
+        // All three concurrent submissions must succeed.
+        expect(results.map(result => result.status)).toEqual([
+            'fulfilled',
+            'fulfilled',
+            'fulfilled',
+        ]);
+
+        const game = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(game.phase).toBe('DISCUSSION');
+        expect(game.currentRoundNumber).toBe(1);
+        expect(game.phaseEndsAt).toEqual(
+            new Date(nowMs + 90_000),
+        );
+
+        const round = await prisma.gameRound.findUniqueOrThrow({
+            where: {
+                gameId_number: {
+                    gameId: started.gameId,
+                    number: 1,
+                },
+            },
+        });
+
+        const clueCount = await prisma.clue.count({
+            where: { roundId: round.id },
+        });
+
+        expect(clueCount).toBe(3);
+
+        const clueEvents = listener.mock.calls.filter(
+            ([event]) => event.name === 'game.clue_submitted',
+        );
+
+        const phaseEvents = listener.mock.calls.filter(
+            ([event]) => event.name === 'game.phase_changed',
+        );
+
+        expect(clueEvents).toHaveLength(3);
+        expect(phaseEvents).toHaveLength(1);
+        expect(listener).toHaveBeenCalledTimes(4);
+    } finally {
+        unsubscribe();
+    }
+});
+
+it('finishes the game early when the final vote eliminates the Spy', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const spy = await prisma.gamePlayer.findFirstOrThrow({
+        where: {
+            gameId: started.gameId,
+            role: 'SPY',
+        },
+    });
+
+    const nowMs = Date.now();
+    const deadline = new Date(nowMs + 30_000);
+
+    await prisma.game.update({
+        where: { id: started.gameId },
+        data: {
+            phase: 'VOTING',
+            phaseEndsAt: deadline,
+        },
+    });
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        // First two players vote for the Spy.
+        await service.submitVote(
+            started.gameId, users[0].id, spy.userId, nowMs,
+        );
+
+        await service.submitVote(
+            started.gameId, users[1].id, spy.userId, nowMs,
+        );
+
+        const waitingGame = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(waitingGame.phase).toBe('VOTING');
+        expect(waitingGame.phaseEndsAt).toEqual(deadline);
+        expect(listener).not.toHaveBeenCalled();
+
+        // The final vote must immediately resolve the round.
+        await service.submitVote(
+            started.gameId, users[2].id, spy.userId, nowMs,
+        );
+
+        const finishedGame = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(finishedGame.phase).toBe('FINISHED');
+        expect(finishedGame.winner).toBe('DETECTIVES');
+        expect(finishedGame.phaseEndsAt).toBeNull();
+        expect(finishedGame.endedAt).toEqual(new Date(nowMs));
+
+        const eliminatedSpy = await prisma.gamePlayer.findUniqueOrThrow({
+            where: { id: spy.id },
+        });
+
+        expect(eliminatedSpy.participationStatus).toBe('ELIMINATED');
+
+        const round = await prisma.gameRound.findUniqueOrThrow({
+            where: {
+                gameId_number: {
+                    gameId: started.gameId,
+                    number: 1,
+                },
+            },
+        });
+
+        expect(await prisma.vote.count({
+            where: { roundId: round.id },
+        })).toBe(3);
+
+        expect(listener).toHaveBeenLastCalledWith({
+            name: 'game.ended',
+            roomId: room.id,
+            payload: {
+                gameId: started.gameId,
+                roomId: room.id,
+                status: 'FINISHED',
+                winner: 'DETECTIVES',
+                reason: null,
+                endedAt: new Date(nowMs).toISOString(),
+            },
+        });
+    } finally {
+        unsubscribe();
+    }
+});
+
+it('starts exactly one next round when concurrent votes result in a tie', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const nowMs = Date.now();
+
+    await prisma.game.update({
+        where: { id: started.gameId },
+        data: {
+            phase: 'VOTING',
+            phaseEndsAt: new Date(nowMs + 30_000),
+        },
+    });
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        const results = await Promise.allSettled([
+            service.submitVote(
+                started.gameId, users[0].id, users[1].id, nowMs,
+            ),
+            service.submitVote(
+                started.gameId, users[1].id, users[2].id, nowMs,
+            ),
+            service.submitVote(
+                started.gameId, users[2].id, users[0].id, nowMs,
+            ),
+        ]);
+
+        expect(results.map(result => result.status)).toEqual([
+            'fulfilled',
+            'fulfilled',
+            'fulfilled',
+        ]);
+
+        const game = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(game.phase).toBe('CLUE_SUBMISSION');
+        expect(game.currentRoundNumber).toBe(2);
+        expect(game.phaseEndsAt).toEqual(
+            new Date(nowMs + 60_000),
+        );
+        expect(game.winner).toBeNull();
+
+        const rounds = await prisma.gameRound.findMany({
+            where: { gameId: started.gameId },
+            orderBy: { number: 'asc' },
+        });
+
+        expect(rounds).toHaveLength(2);
+        expect(rounds[0].number).toBe(1);
+        expect(rounds[0].outcome).toBe('TIE');
+        expect(rounds[0].resolvedAt).not.toBeNull();
+        expect(rounds[1].number).toBe(2);
+        expect(rounds[1].resolvedAt).toBeNull();
+
+        expect(await prisma.vote.count({
+            where: { roundId: rounds[0].id },
+        })).toBe(3);
+
+        expect(await prisma.gamePlayer.count({
+            where: {
+                gameId: started.gameId,
+                participationStatus: 'ACTIVE',
+            },
+        })).toBe(3);
+
+        const resolutionEvents = listener.mock.calls.filter(
+            ([event]) => event.name === 'game.round_resolved',
+        );
+
+        const phaseEvents = listener.mock.calls.filter(
+            ([event]) => event.name === 'game.phase_changed',
+        );
+
+        expect(resolutionEvents).toHaveLength(1);
+        expect(phaseEvents).toHaveLength(1);
+        expect(listener).toHaveBeenCalledTimes(2);
+    } finally {
+        unsubscribe();
+    }
+});
+
+it('keeps voting open when an active player is disconnected despite all votes being submitted', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const nowMs = Date.now();
+    const deadline = new Date(nowMs + 30_000);
+
+    await prisma.game.update({
+        where: { id: started.gameId },
+        data: {
+            phase: 'VOTING',
+            phaseEndsAt: deadline,
+        },
+    });
+
+    // The first player votes and then disconnects.
+    await service.submitVote(
+        started.gameId, users[0].id, users[1].id, nowMs,
+    );
+
+    await service.markDisconnected(
+        started.gameId, users[0].id,
+    );
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        await service.submitVote(
+            started.gameId, users[1].id, users[2].id, nowMs,
+        );
+
+        await service.submitVote(
+            started.gameId, users[2].id, users[0].id, nowMs,
+        );
+
+        const game = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(game.phase).toBe('VOTING');
+        expect(game.currentRoundNumber).toBe(1);
+        expect(game.phaseEndsAt).toEqual(deadline);
+
+        const round = await prisma.gameRound.findUniqueOrThrow({
+            where: {
+                gameId_number: {
+                    gameId: started.gameId,
+                    number: 1,
+                },
+            },
+        });
+
+        expect(await prisma.vote.count({
+            where: { roundId: round.id },
+        })).toBe(3);
+
+        expect(round.outcome).toBeNull();
+        expect(round.resolvedAt).toBeNull();
+
+        const disconnectedPlayer =
+            await prisma.gamePlayer.findUniqueOrThrow({
+                where: {
+                    gameId_userId: {
+                        gameId: started.gameId,
+                        userId: users[0].id,
+                    },
+                },
+            });
+
+        expect(disconnectedPlayer.participationStatus).toBe('ACTIVE');
+        expect(disconnectedPlayer.connectionStatus).toBe('DISCONNECTED');
+
+        expect(listener).not.toHaveBeenCalled();
+    } finally {
+        unsubscribe();
+    }
+});
+
+it('rolls back the final vote when early round resolution fails', async () => {
+    const { users, room } = await createFixture();
+
+    const started = await service.startGame({
+        roomId: room.id,
+        participantIds: users.map(user => user.id),
+    });
+
+    const nowMs = Date.now();
+    const deadline = new Date(nowMs + 30_000);
+
+    await prisma.game.update({
+        where: { id: started.gameId },
+        data: {
+            phase: 'VOTING',
+            phaseEndsAt: deadline,
+        },
+    });
+
+    // Deliberately create Round 2 to cause a conflict
+    // when early round resolution attempts to create it.
+    await prisma.gameRound.create({
+        data: {
+            gameId: started.gameId,
+            number: 2,
+        },
+    });
+
+    await service.submitVote(
+        started.gameId, users[0].id, users[1].id, nowMs,
+    );
+
+    await service.submitVote(
+        started.gameId, users[1].id, users[2].id, nowMs,
+    );
+
+    const listener = vi.fn();
+    const unsubscribe = events.subscribe(listener);
+
+    try {
+        // The final vote produces a tie.
+        // Creating Round 2 must fail with P2002.
+        await expect(
+            service.submitVote(
+                started.gameId, users[2].id, users[0].id, nowMs,
+            ),
+        ).rejects.toMatchObject({
+            code: 'P2002',
+        });
+
+        const game = await prisma.game.findUniqueOrThrow({
+            where: { id: started.gameId },
+        });
+
+        expect(game.phase).toBe('VOTING');
+        expect(game.currentRoundNumber).toBe(1);
+        expect(game.phaseEndsAt).toEqual(deadline);
+        expect(game.winner).toBeNull();
+        expect(game.endedAt).toBeNull();
+
+        const round = await prisma.gameRound.findUniqueOrThrow({
+            where: {
+                gameId_number: {
+                    gameId: started.gameId,
+                    number: 1,
+                },
+            },
+        });
+
+        expect(round.outcome).toBeNull();
+        expect(round.resolvedAt).toBeNull();
+
+        const votes = await prisma.vote.findMany({
+            where: { roundId: round.id },
+        });
+
+        // Only the first two successful votes remain.
+        expect(votes).toHaveLength(2);
+
+        const finalVoter = await prisma.gamePlayer.findUniqueOrThrow({
+            where: {
+                gameId_userId: {
+                    gameId: started.gameId,
+                    userId: users[2].id,
+                },
+            },
+        });
+
+        expect(
+            votes.some(vote =>
+                vote.voterGamePlayerId === finalVoter.id
+            ),
+        ).toBe(false);
+
+        expect(listener).not.toHaveBeenCalled();
+    } finally {
+        unsubscribe();
+    }
 });
 
   },

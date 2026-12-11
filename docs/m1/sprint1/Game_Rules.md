@@ -114,13 +114,13 @@
 
 **Discussion Rules**
 - Discussion begins automatically when the **60-second Clue Submission phase** ends.
-- The Discussion phase lasts **120 seconds (2 minutes)**.
+- The Discussion phase lasts **90 seconds (1 minutes 30 seconds)**.
 - Active, non-eliminated players, including the Spy, can participate using the existing room text chat.
 - Eliminated players can observe the discussion but cannot send messages.
 - All accepted clues from the current round remain visible during Discussion.
 
 **Discussion Timer and Transition**
-- The Game Engine (M1) controls one **120-second deadline** on the backend.
+- The Game Engine (M1) controls one **90-second deadline** on the backend.
 - M3 displays the remaining time using the deadline provided by M1.
 - Players cannot pause, reset, or extend the Discussion phase.
 - When the deadline expires:
@@ -141,7 +141,7 @@
 ## 5 Voting Phase
 
 **Voting Rules**
-- Voting begins automatically after the **120-second Discussion phase** ends.
+- Voting begins automatically after the **90-second Discussion phase** ends.
 - Each active, non-eliminated player can submit **one vote per round**.
 - Players may vote for any active, non-eliminated participant, including themselves.
 - Temporarily disconnected players remain valid voting targets until round resolution.
