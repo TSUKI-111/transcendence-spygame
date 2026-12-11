@@ -15,6 +15,8 @@ export class GamePresenceLifecycleService implements OnModuleInit, OnModuleDestr
   private readonly logger = new Logger(GamePresenceLifecycleService.name);
 
   private readonly queues = new Map<string, Promise<void>>();
+  private readonly activeGameOperations = new Map<string, number>();
+  private readonly pendingGameCleanup = new Set<string>();
 
   constructor(
     private readonly gameService: GameService,
@@ -25,25 +27,54 @@ export class GamePresenceLifecycleService implements OnModuleInit, OnModuleDestr
 
   private unsubscribeGameEvents?: () => void;
 
-onModuleInit(): void {
-  this.unsubscribeGameEvents = this.gameEvents.subscribe((event) => {
-    if (event.name === 'game.ended') {
-      this.presence.clearGame(event.payload.gameId);
-      return;
-    }
 
-    if (
-      event.name === 'game.player_updated' &&
-      'participationStatus' in event.payload &&
-      event.payload.participationStatus === 'DEPARTED'
-    ) {
-      this.presence.clearPlayer(
-        event.payload.gameId,
-        event.payload.userId,
-      );
-    }
-  });
+onModuleInit(): void {
+  this.unsubscribeGameEvents = this.gameEvents.subscribe(
+    async (event) => {
+      if (event.name === 'game.ended') {
+        const gameId = event.payload.gameId;
+        const finish = this.beginGameOperation(gameId);
+
+        // Immediately invalidate old socket bindings.
+        this.presence.clearGame(gameId);
+
+        try {
+          // The game may already have been permanently deleted
+          // by an earlier event listener.
+          const game = await this.prisma.game.findUnique({
+            where: { id: gameId },
+            select: { id: true },
+          });
+
+          if (!game) {
+            this.handleDeletedGame(gameId);
+          }
+        } finally {
+          finish();
+        }
+
+        return;
+      }
+
+      if (event.name === 'game.deleted') {
+        this.handleDeletedGame(event.payload.gameId);
+        return;
+      }
+
+      if (
+        event.name === 'game.player_updated' &&
+        'participationStatus' in event.payload &&
+        event.payload.participationStatus === 'DEPARTED'
+      ) {
+        this.presence.clearPlayer(
+          event.payload.gameId,
+          event.payload.userId,
+        );
+      }
+    },
+  );
 }
+
 
   onModuleDestroy(): void {
     this.unsubscribeGameEvents?.();
@@ -114,7 +145,24 @@ onModuleInit(): void {
     });
   }
 
+
   async reconnect(
+    socket: Socket,
+    gameId: string,
+    userId: number,
+  ): ReturnType<GameService['getPlayerState']> {
+    // Register the operation before asynchronous authorization.
+    const finish = this.beginGameOperation(gameId);
+
+    try {
+      return await this.reconnectImpl(socket, gameId, userId);
+    } finally {
+      // Runs after success, rejection, or terminal-state recovery.
+      finish();
+    }
+  }
+
+  async reconnectImpl(
     socket: Socket,
     gameId: string,
     userId: number,
@@ -367,6 +415,27 @@ onModuleInit(): void {
     gameId: string,
     userId: number,
   ): Promise<void> {
+    const finish = this.beginGameOperation(gameId);
+
+    try {
+      await this.bindStartedGameSocketImpl(
+        socket,
+        roomId,
+        gameId,
+        userId,
+      );
+    } finally {
+      finish();
+    }
+  }
+
+
+  async bindStartedGameSocketImpl(
+    socket: Socket,
+    roomId: string,
+    gameId: string,
+    userId: number,
+  ): Promise<void> {
     await this.enqueue(gameId, userId, async () => {
       // Check whether M1 allows this player to receive game events.
       const authorized = await this.gameService.canReceiveGameEvents(
@@ -418,4 +487,48 @@ onModuleInit(): void {
 
     await this.reconnect(socket, game.id, userId);
   }
+
+  private beginGameOperation(gameId: string): () => void {
+    const count = this.activeGameOperations.get(gameId) ?? 0;
+
+    this.activeGameOperations.set(gameId, count + 1);
+
+    let finished = false;
+
+    return () => {
+      if (finished) {
+        return;
+      }
+
+      finished = true;
+
+      const remaining =
+        (this.activeGameOperations.get(gameId) ?? 1) - 1;
+
+      if (remaining > 0) {
+        this.activeGameOperations.set(gameId, remaining);
+        return;
+      }
+
+      this.activeGameOperations.delete(gameId);
+
+      if (this.pendingGameCleanup.delete(gameId)) {
+        this.presence.releaseDeletedGame(gameId);
+      }
+    };
+  }
+
+  private handleDeletedGame(gameId: string): void {
+    // A permanently deleted game must no longer accept bindings.
+    this.presence.clearGame(gameId);
+
+    if ((this.activeGameOperations.get(gameId) ?? 0) > 0) {
+      // Keep terminal protection until earlier operations finish.
+      this.pendingGameCleanup.add(gameId);
+      return;
+    }
+
+    this.presence.releaseDeletedGame(gameId);
+  }
+
 }
