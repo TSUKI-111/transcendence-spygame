@@ -127,13 +127,9 @@ export default function GamePage() {
     offline: offline[p.id] ?? false,
   }));
 
-  const lastRoundText = !lastRound
-    ? null
-    : lastRound.outcome === "ELIMINATED"
-      ? `${players.find((p) => p.id === lastRound.eliminatedUserId)?.displayName ?? "?"} was eliminated (${lastRound.eliminatedRole})`
-      : lastRound.outcome === "TIE"
-        ? "Tie: nobody eliminated"
-        : "No votes: nobody eliminated";
+  const eliminatedName =
+    players.find((p) => p.id === lastRound?.eliminatedUserId)?.displayName ??
+    "?";
 
   if (!user) return <div> loading failed .... </div>;
   return (
@@ -198,7 +194,8 @@ export default function GamePage() {
       {/* <div className="flex gap-2"></div> */}
       {myState &&
         shownPhase !== "ROLE" &&
-        shownPhase !== "CLUE_SUBMISSION" && (
+        shownPhase !== "CLUE_SUBMISSION" &&
+        shownPhase !== "RESULT" && (
         <div
           className={
             "mx-auto mt-4 flex w-fit items-center gap-2 rounded-2xl border-2 px-6 py-2 text-lg font-semibold " +
@@ -212,8 +209,24 @@ export default function GamePage() {
             : `Detective · word: ${myState.secretWord}`}
         </div>
       )}
-      {lastRoundText && (
-        <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
+      {lastRound && (
+        <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-violet-500/50 bg-slate-950 px-4 py-1.5 font-mono text-sm">
+          {lastRound.outcome === "ELIMINATED" ? (
+            <>
+              <span className="font-bold">{eliminatedName}</span>
+              <span className="text-slate-300">was eliminated</span>
+              <span className="rounded-full bg-violet-700 px-2 py-0.5 text-xs uppercase text-violet-200">
+                {lastRound.eliminatedRole}
+              </span>
+            </>
+          ) : (
+            <span className="text-slate-300">
+              {lastRound.outcome === "TIE"
+                ? "Tie: nobody eliminated"
+                : "No votes: nobody eliminated"}
+            </span>
+          )}
+        </div>
       )}
 
       {shownPhase === "ROLE" && (
