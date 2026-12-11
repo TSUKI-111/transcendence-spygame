@@ -1865,6 +1865,57 @@ describe('GameService', () => {
       .not.toHaveBeenCalled();
   });
 
+  it('allows an already connected player to retrieve state after the voting deadline', async () => {
+    const gameId = randomUUID();
+
+    mockConnectionDatabase('CONNECTED', 'VOTING');
+
+    const privateState = {
+      gameId,
+      role: 'DETECTIVE',
+      secretWord: 'Ocean',
+    } as Awaited<ReturnType<GameService['getPlayerState']>>;
+
+    const stateSpy = vi.spyOn(service, 'getPlayerState')
+      .mockResolvedValueOnce(privateState);
+
+    const result = await service.reconnectPlayer(
+      gameId,
+      1,
+      dbDeadline.getTime() + 1000,
+    );
+
+    expect(result).toEqual(privateState);
+    expect(stateSpy).toHaveBeenCalledWith(gameId, 1);
+
+    expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
+  it('rejects a departed player even when the connection status is unchanged', async () => {
+    const gameId = randomUUID();
+    
+    mockConnectionDatabase('CONNECTED', 'VOTING');
+    
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'DEPARTED',
+      connectionStatus: 'CONNECTED',
+    });
+  
+    await expect(
+      service.reconnectPlayer(
+        gameId,
+        1,
+        dbDeadline.getTime() + 1000,
+      ),
+    ).rejects.toThrow('PLAYER_NOT_ACTIVE');
+  
+    expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
   it('allows disconnection after the voting deadline', async () => {
     const gameId = randomUUID();
     const roomId = mockConnectionDatabase('CONNECTED', 'VOTING');

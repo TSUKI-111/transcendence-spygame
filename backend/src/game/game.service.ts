@@ -1188,12 +1188,6 @@ export class GameService
 					throw new Error("PLAYER_NOT_ACTIVE");
 				}
 
-				// Prevent active players from reconnecting after the voting deadline
-				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
-				{
-					throw new Error("ROUND_CLOSING");
-				}
-
 				// Repeated updates are harmless
 				if (player.connectionStatus === newStatus)
 				{
@@ -1201,6 +1195,12 @@ export class GameService
 						roomId: game.roomId,
 						changed: false
 					};
+				}
+
+				// Prevent active players from reconnecting after the voting deadline
+				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
+				{
+					throw new Error("ROUND_CLOSING");
 				}
 
 				// Update only if the player still has the status we read earlier
