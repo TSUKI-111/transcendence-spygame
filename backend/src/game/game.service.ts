@@ -1470,6 +1470,91 @@ export class GameService
 		return result;
 	}
 
+	async extendDeadlineForRecovery(gameId: string, recoveryTimeMs: number) : Promise<void>
+	{
+		// Validate recovery input
+		const minimumDeadline = new Date(recoveryTimeMs + 30_000);
+
+		if (typeof gameId !== "string" || gameId.trim() === "" || !Number.isSafeInteger(recoveryTimeMs) || Number.isNaN(minimumDeadline.getTime()))
+		{
+			throw new Error("INVALID_RECOVERY_REQUEST");
+		}
+
+		await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
+		{
+			// Prevent concurrent gameplay modifications
+			await lockGame(tx, gameId);
+
+			const game = await tx.game.findUnique(
+			{
+				where:
+				{
+					id: gameId,
+				},
+				select:
+				{
+					phase: true,
+					phaseEndsAt: true,
+				}
+			});
+
+			if (!game)
+			{
+				throw new Error("GAME_NOT_FOUND");
+			}
+
+			// Terminal games must remain unchanged
+			if (game.phase === "FINISHED" || game.phase === "TERMINATED")
+			{
+				return ;
+			}
+
+			// Only timed gameplay phases can be recovered
+			if (game.phase !== "CLUE_SUBMISSION" && game.phase !== "DISCUSSION" && game.phase !== "VOTING")
+			{
+				throw new Error("INVALID_GAME_STATE");
+			}
+
+			if (game.phaseEndsAt === null)
+			{
+				throw new Error("INVALID_GAME_STATE");
+			}
+
+			// Never shorten the existing deadline
+			const recoveryDeadline = new Date(Math.max(game.phaseEndsAt.getTime(), minimumDeadline.getTime()));
+
+			// No update is necessary if enough time remains
+			if (recoveryDeadline.getTime() === game.phaseEndsAt.getTime())
+			{
+				return ;
+			}
+
+			// Update only the authoritative deadline
+			const updated = await tx.game.updateMany(
+			{
+				where:
+				{
+					id: gameId,
+					phase: game.phase,
+					phaseEndsAt: game.phaseEndsAt,
+				},
+				data:
+				{
+					phaseEndsAt: recoveryDeadline,
+				}
+			});
+
+			if (updated.count !== 1)
+			{
+				throw new Error("RECOVERY_STATE_CHANGED");
+			}
+		},
+		{
+			isolationLevel: "Serializable"
+		})
+		);
+	}
+
 	async advancePhaseIfExpired(gameId: string, nowMs: number = Date.now()): Promise<boolean>
 	{
 		// Find the game

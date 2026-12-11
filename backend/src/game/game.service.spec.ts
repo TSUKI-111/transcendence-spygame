@@ -1894,16 +1894,16 @@ describe('GameService', () => {
 
   it('rejects a departed player even when the connection status is unchanged', async () => {
     const gameId = randomUUID();
-    
+
     mockConnectionDatabase('CONNECTED', 'VOTING');
-    
+
     txMock.gamePlayer.findUnique.mockReset();
     txMock.gamePlayer.findUnique.mockResolvedValueOnce({
       id: 77,
       participationStatus: 'DEPARTED',
       connectionStatus: 'CONNECTED',
     });
-  
+
     await expect(
       service.reconnectPlayer(
         gameId,
@@ -1911,7 +1911,7 @@ describe('GameService', () => {
         dbDeadline.getTime() + 1000,
       ),
     ).rejects.toThrow('PLAYER_NOT_ACTIVE');
-  
+
     expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
     expect(eventsMock.publish).not.toHaveBeenCalled();
   });
@@ -2522,4 +2522,221 @@ it('retries round resolution without publishing duplicate events', async () => {
     },
   );
 });
+
+// ==========================================
+// 9. RESTART RECOVERY
+// ==========================================
+
+it.each([
+  'CLUE_SUBMISSION',
+  'DISCUSSION',
+  'VOTING',
+])('extends an expired %s deadline during recovery', async (phase) => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() + 60_000;
+  const expectedDeadline = new Date(recoveryTimeMs + 30_000);
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase,
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(txMock.game.updateMany).toHaveBeenCalledTimes(1);
+
+  expect(txMock.game.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: gameId,
+      phase,
+      phaseEndsAt: dbDeadline,
+    },
+    data: {
+      phaseEndsAt: expectedDeadline,
+    },
+  });
+
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('extends a deadline when less than 30 seconds remain', async () => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() - 10_000;
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(txMock.game.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: gameId,
+      phase: 'VOTING',
+      phaseEndsAt: dbDeadline,
+    },
+    data: {
+      phaseEndsAt: new Date(recoveryTimeMs + 30_000),
+    },
+  });
+});
+
+it.each([30_000, 60_000])(
+  'preserves the original deadline when %i milliseconds remain',
+  async (remainingMs) => {
+    const gameId = randomUUID();
+    const recoveryTimeMs = dbDeadline.getTime() - remainingMs;
+
+    txMock.game.findUnique.mockResolvedValueOnce({
+      phase: 'DISCUSSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    await service.extendDeadlineForRecovery(
+      gameId,
+      recoveryTimeMs,
+    );
+
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['FINISHED', 'TERMINATED'])(
+  'does not modify a %s game during recovery',
+  async (phase) => {
+    const gameId = randomUUID();
+
+    txMock.game.findUnique.mockResolvedValueOnce({
+      phase,
+      phaseEndsAt: null,
+    });
+
+    await service.extendDeadlineForRecovery(
+      gameId,
+      dbDeadline.getTime(),
+    );
+
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  },
+);
+
+it('rejects recovery when the game does not exist', async () => {
+  txMock.game.findUnique.mockResolvedValueOnce(null);
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('GAME_NOT_FOUND');
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    phase: 'VOTING',
+    phaseEndsAt: null,
+  },
+  {
+    phase: 'ROLE_ASSIGNMENT',
+    phaseEndsAt: dbDeadline,
+  },
+])('rejects recovery for an invalid game state: %j', async (game) => {
+  txMock.game.findUnique.mockResolvedValueOnce(game);
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('INVALID_GAME_STATE');
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+});
+
+it('rejects invalid recovery requests', async () => {
+  await expect(
+    service.extendDeadlineForRecovery(
+      '',
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('INVALID_RECOVERY_REQUEST');
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      NaN,
+    ),
+  ).rejects.toThrow('INVALID_RECOVERY_REQUEST');
+
+  expect(prismaMock.$transaction).not.toHaveBeenCalled();
+});
+
+it('retries deadline recovery after a transaction conflict', async () => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() + 60_000;
+
+  prismaMock.$transaction.mockRejectedValueOnce({
+    code: 'P2034',
+  });
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+  expect(txMock.game.updateMany).toHaveBeenCalledTimes(1);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('rejects recovery when the deadline update fails', async () => {
+  const gameId = randomUUID();
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 0,
+  });
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      gameId,
+      dbDeadline.getTime() + 60_000,
+    ),
+  ).rejects.toThrow('RECOVERY_STATE_CHANGED');
+
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
 });
