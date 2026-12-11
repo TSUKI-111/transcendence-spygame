@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { avatarSrc } from "../avatars";
+import { useAuth } from "../context/AuthContext";
+import { getCurrentRoom, clearCurrentRoom } from "../currentRoom";
 
 type Room = {
   id: string;
@@ -17,6 +19,25 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
   const [input, setInput] = useState<string>("");
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const [rejoinPath, setRejoinPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const saved = getCurrentRoom(user.id);
+    if (!saved) return;
+    fetch(`/api/rooms/${saved.roomId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((room: { players: { id: number }[] } | null) => {
+        if (room && room.players.some((p) => p.id === user.id)) {
+          setRejoinPath(saved.path);
+        } else {
+          clearCurrentRoom(user.id);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
 
   const searchedRooms = rooms.filter(
     (room) =>
@@ -39,7 +60,7 @@ export default function RoomsPage() {
 
       navigate(`/lobby/${roomId}`);
     } catch (error) {
-      console.error("Join room failed:", error);
+      setJoinError((error as Error).message);
     }
   }
 
@@ -60,19 +81,71 @@ export default function RoomsPage() {
 
   if (state === "loading") return <p>Loading...</p>;
   if (state === "error") return <p>Could not load rooms.</p>;
-  if (rooms.length === 0) return <p>No rooms yet.</p>;
+  if (rooms.length === 0)
+    return (
+      <main className="flex flex-1 flex-col gap-4 p-4 text-white sm:p-6 lg:p-8">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-bold sm:text-5xl lg:text-6xl">
+              Join a room
+            </h1>
+            <p className="text-md text-slate-300 mb-4">
+              Pick an available room and join the game
+            </p>
+          </div>
+          {rejoinPath && (
+            <button
+              type="button"
+              onClick={() => navigate(rejoinPath)}
+              className="ml-auto shrink-0 rounded-full border border-lime-300/60 px-4 py-2 text-sm font-semibold text-lime-300 hover:bg-lime-300 hover:text-slate-900"
+            >
+              Rejoin room
+            </button>
+          )}
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 p-6 text-center">
+          <p className="rounded-full border border-violet-500/40 bg-slate-950 px-2.5 py-0.5 font-mono text-xs uppercase text-violet-300">
+            0 active operations
+          </p>
+          <h2 className="text-xl font-semibold sm:text-2xl">
+            All safehouses are quiet right now
+          </h2>
+          <p className="max-w-xl text-slate-300">
+            No public rooms are open yet. Create your own room and invite your
+            squad, or join a private room with a code.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/play")}
+            className="h-12 rounded-md bg-lime-300 px-6 font-extrabold text-slate-800 hover:opacity-90"
+          >
+            Go to Play
+          </button>
+        </div>
+      </main>
+    );
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 text-white sm:p-6 lg:p-8">
-      <div>
-        <h1 className="text-4xl font-bold sm:text-5xl lg:text-6xl">
-          Join a room
-        </h1>
-        <p className="text-md text-slate-300 mb-4">
-          Pick an available room and join the game
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-4xl font-bold sm:text-5xl lg:text-6xl">
+            Join a room
+          </h1>
+          <p className="text-md text-slate-300 mb-4">
+            Pick an available room and join the game
+          </p>
+        </div>
+        {rejoinPath && (
+          <button
+            type="button"
+            onClick={() => navigate(rejoinPath)}
+            className="ml-auto shrink-0 rounded-full border border-lime-300/60 px-4 py-2 text-sm font-semibold text-lime-300 hover:bg-lime-300 hover:text-slate-900"
+          >
+            Rejoin room
+          </button>
+        )}
       </div>
 
-      {/* SEARCH BUTTON  */}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* <div className="flex flex-col"> */}
@@ -102,7 +175,8 @@ export default function RoomsPage() {
         </button>
       </div>
 
-      {/* rooms  */}
+
+      {joinError && <p className="text-sm text-red-400">{joinError}</p>}
 
       <div className="flex flex-col gap-4">
         {searchedRooms.map((room) => (

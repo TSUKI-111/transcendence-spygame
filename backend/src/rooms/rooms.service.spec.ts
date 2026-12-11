@@ -32,16 +32,19 @@ describe('RoomsService', () => {
     $queryRaw: ReturnType<typeof vi.fn>;
     room: {
       findUnique: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+
     roomPlayer: {
       findUnique: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
     };
     vote: {
       deleteMany: ReturnType<typeof vi.fn>;
@@ -110,16 +113,19 @@ describe('RoomsService', () => {
       $queryRaw: queryRawMock,
       room: {
         findUnique: roomFindUniqueMock,
+        create: createMock,
         delete: roomDeleteMock,
         deleteMany: roomDeleteManyMock,
         update: roomUpdateMock,
       },
+
       roomPlayer: {
         findUnique: roomPlayerFindUniqueMock,
         findFirst: roomPlayerFindFirstMock,
         count: roomPlayerCountMock,
         create: roomPlayerCreateMock,
         delete: roomPlayerDeleteMock,
+        deleteMany: vi.fn(),
       },
       vote: {
         deleteMany: voteDeleteManyMock,
@@ -164,6 +170,7 @@ describe('RoomsService', () => {
               findUnique: findUniqueMock,
               create: createMock,
               updateMany: roomUpdateManyMock,
+              deleteMany: roomDeleteManyMock,
             },
 
             roomPlayer: {
@@ -441,6 +448,8 @@ describe('RoomsService', () => {
       createMock.mockResolvedValue(createdRoom);
 
       const result = await roomsService.createRoom(dto, userId);
+      expect(transactionMock).toHaveBeenCalledTimes(1);
+      expect(createMock).toHaveBeenCalledTimes(1);
       expect(result).not.toHaveProperty('inviteCode');
       expect(createMock).toHaveBeenCalledWith({
         data: {
@@ -490,9 +499,10 @@ describe('RoomsService', () => {
       };
 
       createMock.mockResolvedValue(createdRoom);
-
       const result = await roomsService.createRoom(dto, userId);
 
+      expect(transactionMock).toHaveBeenCalledTimes(1);
+      expect(createMock).toHaveBeenCalledTimes(1);
       expect(createMock).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1686,8 +1696,14 @@ describe('RoomsService', () => {
         return {};
       });
 
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
       const result = await roomsService.leaveRoom(roomId, playerId);
 
+      expect(gameDeletedSpy).toHaveBeenCalledWith({
+        name: 'game.deleted',
+        roomId,
+        payload: { gameId },
+      });
       expect(result).toEqual({ roomDeleted: true });
       expect(deletionOrder).toEqual([
         'vote',
@@ -1809,6 +1825,7 @@ describe('RoomsService', () => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
       roomPlayerCountMock.mockResolvedValue(0);
       queryRawMock.mockResolvedValue([{ id: roomId }]);
+      gameDeleteManyMock.mockResolvedValue({ count: 1 });
 
       roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
 
@@ -1821,9 +1838,14 @@ describe('RoomsService', () => {
       roomDeleteManyMock.mockResolvedValue({ count: 1 });
 
       const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
-
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
       await roomsService.onGameEnded(result);
 
+      expect(gameDeletedSpy).toHaveBeenCalledWith({
+        name: 'game.deleted',
+        roomId,
+        payload: { gameId },
+      });
       expect(roomUpdateManyMock).toHaveBeenCalledWith({
         where: {
           id: roomId,
@@ -1869,6 +1891,32 @@ describe('RoomsService', () => {
           status: 'FINISHED',
         },
       });
+    });
+    it('does not publish game.deleted when no Game was deleted', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      roomPlayerCountMock.mockResolvedValue(0);
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'FINISHED',
+        roomId,
+      });
+
+      roomDeleteManyMock.mockResolvedValue({ count: 1 });
+      gameDeleteManyMock.mockResolvedValue({ count: 0 });
+
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
+
+      await roomsService.onGameEnded(result);
+
+      expect(gameDeletedSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'game.deleted',
+        }),
+      );
     });
 
     it('preserves the terminal game while room players remain', async () => {

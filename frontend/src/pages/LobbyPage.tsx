@@ -36,7 +36,7 @@ export default function LobbyPage() {
       if (user) clearCurrentRoom(user.id);
       navigate(`/play`);
     } catch (error) {
-      console.error("leave  room failed:", error);
+      setStartError((error as Error).message);
     }
   }
 
@@ -80,7 +80,12 @@ export default function LobbyPage() {
       });
     }
 
+    function onLatePhase(payload: GamePhaseEvent) {
+      navigate(`/rooms/${roomId}/game/${payload.gameId}`);
+    }
+
     socket.on("room.game_started", onGamePhaseChanged);
+    socket.on("game.phase_changed", onLatePhase);
     socket.on("connect", joinRoom);
     socket.on("room.player_joined", onPlayerJoined);
     socket.on("room.player_left", onPlayerLeft);
@@ -95,11 +100,11 @@ export default function LobbyPage() {
       socket.off("room.player_left", onPlayerLeft);
       socket.off("room.host_changed", onHostChanged);
       socket.off("room.game_started", onGamePhaseChanged);
+      socket.off("game.phase_changed", onLatePhase);
     };
   }, [roomId]);
 
   useEffect(() => {
-    console.log("invite code ", inviteCode);
 
     if (!roomId) return;
     async function fetchData() {
@@ -108,7 +113,6 @@ export default function LobbyPage() {
         if (!res.ok) throw new Error("error fetching");
 
         const data = await res.json();
-        console.log("ROOM API RESPONSE:", data);
         setRoom(data);
       } catch (error) {
         console.error("Failed to fetch room:", error);
@@ -117,8 +121,6 @@ export default function LobbyPage() {
     fetchData();
   }, [roomId]);
 
-  // Remember this lobby so the Play page can offer "Rejoin".
-  // Runs once the room has loaded and we know who the user is.
   const roomLoaded = room !== null;
   useEffect(() => {
     if (!roomLoaded || !user || !roomId) return;
@@ -199,10 +201,8 @@ export default function LobbyPage() {
 
   return (
     <main className="flex min-h-screen flex-col gap-4 p-4 text-white sm:gap-6 sm:p-6 xl:h-screen">
-      {/* top area: left column + chat. On xl it fills the height between top and bottom bar */}
       <div className="flex flex-1 flex-col gap-6 xl:min-h-0 xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {/* header card */}
           <div className="flex flex-col gap-4 rounded-2xl border border-violet-500/40 bg-linear-to-b from-indigo-950 to-slate-900 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-700">
@@ -220,7 +220,6 @@ export default function LobbyPage() {
             </div>
 
             <div className="flex items-center justify-between gap-4 sm:justify-end">
-              {/* invite code: only for the host of a private room */}
               {isHost &&
                 room.isPrivate &&
                 (inviteCode ? (
@@ -262,7 +261,6 @@ export default function LobbyPage() {
             </div>
           </div>
 
-          {/* player slots */}
           <div className="flex flex-1 items-center justify-center py-4">
             <div className="grid w-full max-w-2xl grid-cols-2 justify-items-center gap-x-10 gap-y-6 sm:grid-cols-3">
               {slots.map((slot, i) => (
@@ -275,7 +273,6 @@ export default function LobbyPage() {
         <ChatBox roomId={roomId} meId={user.id} stretch />
       </div>
 
-      {/* bottom bar */}
       <div className="flex flex-col-reverse gap-3 border-t border-violet-500/20 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
