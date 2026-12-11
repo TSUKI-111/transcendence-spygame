@@ -1273,7 +1273,7 @@ export class GameService
 		}
 
 		// Save the departure and possible game termination together in a database transaction
-		const result = await this.prisma.$transaction(async tx =>
+		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
 		{
 
 			await lockGame(tx, gameId);
@@ -1435,7 +1435,7 @@ export class GameService
 		},
 		{
 			isolationLevel: "Serializable"
-		});
+		}));
 
 		// Repeated requests don't produce duplicate events
 		if (!result.changed)
