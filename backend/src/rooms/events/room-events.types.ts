@@ -3,6 +3,7 @@ export interface PublicPlayer {
   username: string;
   displayName: string;
   avatarId: number | null;
+  avatarUrl: string | null;
 }
 
 export interface RoomPlayerJoinedPayload {

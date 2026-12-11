@@ -13,4 +13,11 @@ export class RoomHostResponseDto {
     nullable: true,
   })
   avatarId: number | null;
+
+  @ApiProperty({
+    example: '/uploads/avatars/example.webp',
+    type: String,
+    nullable: true,
+  })
+  avatarUrl: string | null;
 }
