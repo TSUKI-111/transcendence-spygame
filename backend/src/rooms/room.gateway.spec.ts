@@ -6,9 +6,8 @@ import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import type { RoomsService } from './rooms.service.js';
 import type { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import type { Server, Socket } from 'socket.io';
-import type { GamePresenceLifecycleService } from
-  '../game/game-presence-lifecycle.service.js';
-  import type { SocketServerRef } from './socket-server-ref.service.js';
+import type { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
+import type { SocketServerRef } from './socket-server-ref.service.js';
 
 describe('RoomGateway', () => {
   let gateway: RoomGateway;
@@ -48,26 +47,26 @@ describe('RoomGateway', () => {
       authenticate,
     } as unknown as WsSessionAuthService;
 
-  const socketServerRef = {
-  set: vi.fn(),
-  get: vi.fn(),
-  } as unknown as SocketServerRef;
+    const socketServerRef = {
+      set: vi.fn(),
+      get: vi.fn(),
+    } as unknown as SocketServerRef;
 
-  reconnectFromRoom = vi.fn().mockResolvedValue(undefined);
+    reconnectFromRoom = vi.fn().mockResolvedValue(undefined);
 
-  const lifecycle = {
-    reconnectFromRoom,
-  } as unknown as GamePresenceLifecycleService;
+    const lifecycle = {
+      reconnectFromRoom,
+    } as unknown as GamePresenceLifecycleService;
 
-  gateway = new RoomGateway(
-    publisher,
-    roomsService,
-    wsAuth,
-    socketServerRef,
-    lifecycle,
-  );
+    gateway = new RoomGateway(
+      publisher,
+      roomsService,
+      wsAuth,
+      socketServerRef,
+      lifecycle,
+    );
 
-gateway.afterInit(mockServer as unknown as Server);
+    gateway.afterInit(mockServer as unknown as Server);
   });
 
   it('should register the WebSocket authentication middleware', async () => {
@@ -105,7 +104,7 @@ gateway.afterInit(mockServer as unknown as Server);
 
     expect(verifyPlayerMembership).toHaveBeenCalledWith(roomId, 42);
     expect(client.join).toHaveBeenCalledWith(roomId);
-    expect(reconnectFromRoom).toHaveBeenCalledWith(client,roomId, 42);
+    expect(reconnectFromRoom).toHaveBeenCalledWith(client, roomId, 42);
   });
 
   it('should reject a socket without an authenticated user', async () => {
@@ -155,6 +154,7 @@ gateway.afterInit(mockServer as unknown as Server);
         username: 'player42',
         displayName: 'Player 42',
         avatarId: null,
+        avatarUrl: null,
       },
     };
 
@@ -327,9 +327,6 @@ gateway.afterInit(mockServer as unknown as Server);
 
     await gateway.handleJoinRoom({ roomId }, client);
 
-    expect(operations).toEqual([
-      'room.join',
-      'game.reconnect',
-    ]);
+    expect(operations).toEqual(['room.join', 'game.reconnect']);
   });
 });
