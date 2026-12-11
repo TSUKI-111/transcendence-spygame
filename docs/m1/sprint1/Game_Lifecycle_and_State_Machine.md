@@ -12,7 +12,7 @@
 
 - `ROLE_ASSIGNMENT`: Automatically assigns one Spy, the remaining Detective roles, and the secret word.
 - `CLUE_SUBMISSION`: Players submit clues simultaneously during a 60-second deadline.
-- `DISCUSSION`: Eligible players discuss using the existing room chat for 120 seconds.
+- `DISCUSSION`: Eligible players discuss using the existing room chat for 90 seconds.
 - `VOTING`: Eligible players submit private votes during a 30-second deadline.
 - `FINISHED`: The game has ended with a Detective or Spy victory.
 - `TERMINATED`: The game has ended without a winner.
@@ -54,10 +54,10 @@
 
 **CLUE_SUBMISSION → DISCUSSION**
 - Trigger: The shared 60-second clue deadline expires.
-- M1 stops accepting clues and starts the 120-second Discussion phase.
+- M1 stops accepting clues and starts the 90-second Discussion phase.
 
 **DISCUSSION → VOTING**
-- Trigger: The shared 120-second discussion deadline expires.
+- Trigger: The shared 90-second discussion deadline expires.
 - M1 ends discussion eligibility and starts the 30-second Voting phase.
 
 **VOTING → Round Resolution**

@@ -7,6 +7,8 @@ import {GameEventsService} from "./game-events.service.js";
 import {retryOnTransactionConflict} from "./prisma-transaction-retry.js";
 import {lockGame} from "./game-lock.js";
 
+import type {Prisma} from "../generated/prisma/client.js";
+
 import type {StartGameRequest, StartGameResponse} from "./contracts/start-game.interface.ts";
 import type {GameRole, PlayerGameState} from "./contracts/player-game-state.interface.ts";
 import type {AcceptedClue} from "./contracts/clue.interface.ts";
@@ -576,9 +578,52 @@ export class GameService
 					clue: cleanClue,
 				};
 
+				// Count active players who have not submitted a clue yet for the current round
+				const remainingPlayers = await tx.gamePlayer.count(
+				{
+					where:
+					{
+						gameId,
+						participationStatus: "ACTIVE",
+						clues:
+						{
+							none:
+							{
+								roundId: round.id,
+							},
+						},
+					},
+				});
+
+				let discussionDeadline: Date | null = null;
+
+				if (remainingPlayers === 0)
+				{
+					discussionDeadline = new Date((nowMs ?? Date.now()) + 90_000);
+
+					const updated = await tx.game.updateMany(
+					{
+							where: {
+								id: gameId,
+								phase: "CLUE_SUBMISSION",
+								currentRoundNumber: game.currentRoundNumber,
+								phaseEndsAt: game.phaseEndsAt
+							},
+							data: {
+								phase: "DISCUSSION",
+								phaseEndsAt: discussionDeadline,
+							},
+					});
+					if (updated.count !== 1)
+					{
+						throw new Error("GAME_STATE_CHANGED");
+					}
+				}
+
 				return {
 					roomId: game.roomId,
 					acceptedClue,
+					discussionDeadline
 				};
 			},
 			{
@@ -593,6 +638,24 @@ export class GameService
 				roomId: saved.roomId,
 				payload: saved.acceptedClue,
 			});
+
+			// Notify clients if the last clue started discussion
+			if (saved.discussionDeadline !== null)
+			{
+				await this.events.publish(
+				{
+					name: "game.phase_changed",
+					roomId: saved.roomId,
+					payload:
+					{
+						gameId,
+						phase: "DISCUSSION",
+						roundNumber: saved.acceptedClue.roundNumber,
+						phaseEndsAt: saved.discussionDeadline.toISOString(),
+					}
+				});
+			}
+
 			return saved.acceptedClue;
 		}
 		catch (error)
@@ -632,198 +695,91 @@ export class GameService
 		{
 			throw new Error("INVALID_VOTE_REQUEST");
 		}
-		try
-		{
-			await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
-			{
-				// Lock the game
-				await lockGame(tx, gameId);
 
-				const submittedAtMs = nowMs ?? Date.now();
-
-				if (!Number.isFinite(submittedAtMs) || Number.isNaN(new Date(submittedAtMs).getTime()))
-				{
-					throw new Error("INVALID_TIMESTAMP");
-				}
-
-				// Read the game AFTER acquiring the lock
-				const game = await tx.game.findUnique(
-				{
-						where:
-						{
-							id: gameId
-						},
-						select:
-						{
-							phase: true,
-							currentRoundNumber: true,
-							phaseEndsAt: true,
-						},
-				});
-
-				if (!game)
-				{
-					throw new Error("GAME_NOT_FOUND");
-				}
-				if (game.phase !== "VOTING")
-				{
-					throw new Error("INVALID_PHASE");
-				}
-				if (game.phaseEndsAt === null || submittedAtMs >= game.phaseEndsAt.getTime())
-				{
-					throw new Error("PHASE_EXPIRED");
-				}
-
-				// Find the voter
-				const voter = await tx.gamePlayer.findUnique(
-				{
-					where:
-					{
-						gameId_userId:
-						{
-							gameId,
-							userId: voterUserId,
-						},
-					},
-					select:
-					{
-						id: true,
-						participationStatus: true,
-						connectionStatus: true,
-					}
-				});
-
-				if (!voter)
-				{
-					throw new Error("NOT_GAME_PARTICIPANT");
-				}
-				if (voter.participationStatus !== "ACTIVE" || voter.connectionStatus !== "CONNECTED")
-				{
-					throw new Error("VOTER_NOT_ELIGIBLE");
-				}
-
-				// Find the target in the same game
-				const target = await tx.gamePlayer.findUnique(
-				{
-					where:
-					{
-						gameId_userId:
-						{
-							gameId,
-							userId: targetUserId,
-						},
-					},
-					select:
-					{
-						id: true,
-						participationStatus: true,
-					}
-				});
-
-				if (!target || target.participationStatus !== "ACTIVE")
-				{
-					throw new Error("INVALID_VOTE_TARGET");
-				}
-
-				// Self-voting is allowed
-
-				// Find the current round
-				const round = await tx.gameRound.findUnique(
-				{
-					where:
-					{
-						gameId_number:
-						{
-							gameId,
-							number: game.currentRoundNumber,
-						},
-					},
-					select:
-					{
-						id: true
-					},
-				});
-				if (!round)
-				{
-					throw new Error("ROUND_NOT_FOUND");
-				}
-
-				// Save the private vote
-				await tx.vote.create(
-				{
-					data:
-					{
-						roundId: round.id,
-						voterGamePlayerId: voter.id,
-						targetGamePlayerId: target.id,
-						submittedAt: new Date(submittedAtMs),
-					}
-				});
-			},
-			{
-				isolationLevel: 'ReadCommitted'
-			}));
-		}
-		catch (error)
-		{
-			if (error !== null && typeof error === "object" && "code" in error && error.code === "P2002")
-			{
-				throw new Error("VOTE_ALREADY_SUBMITTED");
-			}
-			throw error;
-		}
-	}
-
-
-	async resolveRound(gameId: string, nowMs: number = Date.now()): Promise<RoundResolutionResult>
-	{
 		const resolution = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
 		{
-			// Lock this game before reading its votes
+			// Lock the game
 			await lockGame(tx, gameId);
-
-			// Read the game and all its original players
+			const submittedAtMs = nowMs ?? Date.now();
+			if (!Number.isFinite(submittedAtMs) || Number.isNaN(new Date(submittedAtMs).getTime()))
+			{
+				throw new Error("INVALID_TIMESTAMP");
+			}
+			// Read the game AFTER acquiring the lock
 			const game = await tx.game.findUnique(
 			{
-				where:
-				{
-					id: gameId
-				},
-				select:
-				{
-					roomId: true,
-					phase: true,
-					currentRoundNumber: true,
-					phaseEndsAt: true,
-					players:
+					where:
 					{
-						select:
-						{
-							id: true,
-							userId: true,
-							role: true,
-							participationStatus: true,
-							connectionStatus: true,
-						},
+						id: gameId
 					},
-				},
+					select:
+					{
+						phase: true,
+						currentRoundNumber: true,
+						phaseEndsAt: true,
+					},
 			});
 			if (!game)
 			{
-				throw new Error('GAME_NOT_FOUND');
+				throw new Error("GAME_NOT_FOUND");
 			}
-
-			if (game.phase !== 'VOTING')
+			if (game.phase !== "VOTING")
 			{
-				throw new Error('INVALID_PHASE');
+				throw new Error("INVALID_PHASE");
 			}
-
-			if (game.phaseEndsAt === null || nowMs < game.phaseEndsAt.getTime())
+			if (game.phaseEndsAt === null || submittedAtMs >= game.phaseEndsAt.getTime())
 			{
-				throw new Error('PHASE_NOT_EXPIRED');
+				throw new Error("PHASE_EXPIRED");
 			}
-
-			// Read the current round
+			// Find the voter
+			const voter = await tx.gamePlayer.findUnique(
+			{
+				where:
+				{
+					gameId_userId:
+					{
+						gameId,
+						userId: voterUserId,
+					},
+				},
+				select:
+				{
+					id: true,
+					participationStatus: true,
+					connectionStatus: true,
+				}
+			});
+			if (!voter)
+			{
+				throw new Error("NOT_GAME_PARTICIPANT");
+			}
+			if (voter.participationStatus !== "ACTIVE" || voter.connectionStatus !== "CONNECTED")
+			{
+				throw new Error("VOTER_NOT_ELIGIBLE");
+			}
+			// Find the target in the same game
+			const target = await tx.gamePlayer.findUnique(
+			{
+				where:
+				{
+					gameId_userId:
+					{
+						gameId,
+						userId: targetUserId,
+					},
+				},
+				select:
+				{
+					id: true,
+					participationStatus: true,
+				}
+			});
+			if (!target || target.participationStatus !== "ACTIVE")
+			{
+				throw new Error("INVALID_VOTE_TARGET");
+			}
+			// Self-voting is allowed
+			// Find the current round
 			const round = await tx.gameRound.findUnique(
 			{
 				where:
@@ -839,204 +795,331 @@ export class GameService
 					id: true
 				},
 			});
-
 			if (!round)
 			{
-				throw new Error('ROUND_NOT_FOUND');
+				throw new Error("ROUND_NOT_FOUND");
 			}
-
-			// Read all votes from this round
-			const votes = await tx.vote.findMany(
+			// Save the private vote
+			try
+			{
+				await tx.vote.create(
+				{
+					data:
+					{
+						roundId: round.id,
+						voterGamePlayerId: voter.id,
+						targetGamePlayerId: target.id,
+						submittedAt: new Date(submittedAtMs),
+					}
+				});
+			}
+			catch (error)
+			{
+				if (error !== null && typeof error === "object" && "code" in error && error.code === "P2002")
+				{
+					throw new Error("VOTE_ALREADY_SUBMITTED");
+				}
+				throw error;
+			}
+			// Count active players who are not ready for round resolution
+			const remainingPlayers = await tx.gamePlayer.count(
 			{
 				where:
 				{
-					roundId: round.id,
-					voter:
-					{
-						is:
+					gameId,
+					participationStatus: "ACTIVE",
+					OR:
+					[
 						{
-							participationStatus: 'ACTIVE',
+							connectionStatus: "DISCONNECTED"
+						},
+						{
+							votesCast:
+							{
+								none:
+								{
+									roundId: round.id,
+								}
+							}
 						}
-					}
-				},
-				select:
-				{
-					targetGamePlayerId: true,
-				},
+					]
+				}
 			});
-
-			// All ACTIVE players are voting candidates. A temporarily disconnected player can still receive votes
-			const activePlayers = game.players.filter(player => player.participationStatus === 'ACTIVE');
-
-			// Resolve voting BEFORE processing disconnections
-			const result = calculateVotingOutcome(activePlayers, votes);
-			const eliminated = result.eliminated;
-
-			// Voting victory takes priority over departures
-			let winner: GameFinalResult['winner'] = null;
-
-			if (eliminated)
+			// Keep voting open if any active player is not ready
+			if (remainingPlayers !== 0)
 			{
-				if (eliminated.role === 'SPY')
-				{
-					winner = 'DETECTIVES';
-				}
-				else if (activePlayers.length - 1 <= 2)
-				{
-					winner = 'SPY';
-				}
+				return null;
 			}
-
-			// Remove the eliminated player from the remaining active-player count
-			const remainingPlayers = activePlayers.filter(player => player.id !== eliminated?.id);
-
-			// Departures are processed ONLY if voting did not already produce a winner
-			const departed = winner === null ? remainingPlayers.filter(player => player.connectionStatus === 'DISCONNECTED') : [];
-
-			const remainingConnected = remainingPlayers.filter(player => player.connectionStatus === 'CONNECTED');
-
-			let reason: GameFinalResult['reason'] = null;
-
-			if (winner === null)
-			{
-				if (departed.some(player => player.role === 'SPY'))
-				{
-					reason = 'SPY_DEPARTED';
-				}
-				else if (remainingConnected.length <= 2)
-				{
-					reason = 'INSUFFICIENT_PLAYERS';
-				}
-			}
-
-			// Choose the next game phase.
-			const nextPhase: 'CLUE_SUBMISSION' | 'FINISHED' | 'TERMINATED' = reason !== null ? 'TERMINATED' : winner !== null ? 'FINISHED' : 'CLUE_SUBMISSION';
-
-			const endedAt = new Date(nowMs);
-
-			// A new round starts with a fresh 60-second deadline.
-			const nextDeadline = nextPhase === 'CLUE_SUBMISSION' ? new Date(nowMs + 60_000) : null;
-
-			// Claim this round resolution.
-			const updated = await tx.game.updateMany(
-			{
-				where:
-				{
-					id: gameId,
-					phase: 'VOTING',
-					phaseEndsAt: game.phaseEndsAt,
-				},
-				data:
-				{
-					phase: nextPhase,
-					currentRoundNumber:
-						nextPhase === 'CLUE_SUBMISSION' ? game.currentRoundNumber + 1 : game.currentRoundNumber,
-					phaseEndsAt: nextDeadline,
-					winner,
-					terminationReason: reason,
-					endedAt: nextPhase === 'CLUE_SUBMISSION' ? null : endedAt,
-				},
-			});
-
-			if (updated.count !== 1)
-			{
-				throw new Error('ROUND_ALREADY_RESOLVED');
-			}
-
-			// Save permanent departures only when there was no winner
-			if (departed.length > 0)
-			{
-				await tx.gamePlayer.updateMany(
-				{
-					where:
-					{
-						gameId,
-						id:
-						{
-							in: departed.map(player => player.id)
-						},
-						participationStatus: 'ACTIVE',
-						connectionStatus: 'DISCONNECTED',
-					},
-					data:
-					{
-						participationStatus: 'DEPARTED',
-					}
-				});
-			}
-
-			// Voting resolves before any remaining disconnections.
-			if (result)
-			{
-				await tx.gameRound.update(
-				{
-					where:
-					{
-						id: round.id
-					},
-					data:
-					{
-						outcome: result.outcome,
-						eliminatedGamePlayerId: eliminated?.id ?? null,
-						resolvedAt: endedAt,
-					},
-				});
-
-				if (eliminated)
-				{
-					await tx.gamePlayer.update(
-					{
-						where:
-						{
-							id: eliminated.id
-						},
-						data:
-						{
-							participationStatus: 'ELIMINATED',
-						},
-					});
-				}
-
-				// Create Round 2, Round 3, etc.
-				if (nextPhase === 'CLUE_SUBMISSION')
-				{
-					await tx.gameRound.create(
-					{
-						data:
-						{
-							gameId,
-							number: game.currentRoundNumber + 1,
-						},
-					});
-				}
-			}
-
-			// Build the final result for M4, if terminal.
-			const finalResult: GameFinalResult | null = nextPhase === 'CLUE_SUBMISSION' ? null:
-			{
-				gameId,
-				roomId: game.roomId,
-				status: nextPhase,
-				winner,
-				reason,
-				endedAt: endedAt.toISOString(),
-			};
-			return {
-				gameId,
-				roomId: game.roomId,
-				roundNumber: game.currentRoundNumber,
-				outcome: result?.outcome ?? null,
-				eliminatedUserId: eliminated?.userId ?? null,
-				eliminatedRole: eliminated?.role ?? null,
-				departedUserIds: departed.map(player => player.userId),
-				nextPhase,
-				phaseEndsAt: nextDeadline?.toISOString() ?? null,
-				finalResult,
-			};
+			// Everyone has voted and all active players are connected
+			return this.resolveRoundInTransaction(tx, gameId, nowMs ?? Date.now(), true);
 		},
 		{
 			isolationLevel: 'Serializable'
 		}));
+		// Publish round resolution only after a successful commit
+		if (resolution !== null)
+		{
+			await this.publishRoundResolution(resolution);
+		}
+	}
+
+	private async resolveRoundInTransaction(tx: Prisma.TransactionClient, gameId: string, nowMs: number, allowEarlyResolution: boolean = false): Promise<RoundResolutionResult>
+	{
+		// Read the game and all its original players
+		const game = await tx.game.findUnique(
+		{
+			where:
+			{
+				id: gameId
+			},
+			select:
+			{
+				roomId: true,
+				phase: true,
+				currentRoundNumber: true,
+				phaseEndsAt: true,
+				players:
+				{
+					select:
+					{
+						id: true,
+						userId: true,
+						role: true,
+						participationStatus: true,
+						connectionStatus: true,
+					},
+				},
+			},
+		});
+
+		if (!game)
+		{
+			throw new Error('GAME_NOT_FOUND');
+		}
+
+		if (game.phase !== 'VOTING')
+		{
+			throw new Error('INVALID_PHASE');
+		}
+
+		if (game.phaseEndsAt === null || (!allowEarlyResolution && nowMs < game.phaseEndsAt.getTime()))
+		{
+			throw new Error('PHASE_NOT_EXPIRED');
+		}
+
+		// Read the current round
+		const round = await tx.gameRound.findUnique(
+		{
+			where:
+			{
+				gameId_number:
+				{
+					gameId,
+					number: game.currentRoundNumber,
+				},
+			},
+			select:
+			{
+				id: true
+			},
+		});
+
+		if (!round)
+		{
+			throw new Error('ROUND_NOT_FOUND');
+		}
+
+		// Read all votes from this round
+		const votes = await tx.vote.findMany(
+		{
+			where:
+			{
+				roundId: round.id,
+				voter:
+				{
+					is:
+					{
+						participationStatus: 'ACTIVE',
+					}
+				}
+			},
+			select:
+			{
+				targetGamePlayerId: true,
+			},
+		});
+
+		// All ACTIVE players are voting candidates. A temporarily disconnected player can still receive votes
+		const activePlayers = game.players.filter(player => player.participationStatus === 'ACTIVE');
+
+		// Resolve voting BEFORE processing disconnections
+		const result = calculateVotingOutcome(activePlayers, votes);
+
+		const eliminated = result.eliminated;
+
+		// Voting victory takes priority over departures
+		let winner: GameFinalResult['winner'] = null;
+		if (eliminated)
+		{
+			if (eliminated.role === 'SPY')
+			{
+				winner = 'DETECTIVES';
+			}
+			else if (activePlayers.length - 1 <= 2)
+			{
+				winner = 'SPY';
+			}
+		}
+
+		// Remove the eliminated player from the remaining active-player count
+		const remainingPlayers = activePlayers.filter(player => player.id !== eliminated?.id);
+		
+		// Departures are processed ONLY if voting did not already produce a winner
+		const departed = winner === null ? remainingPlayers.filter(player => player.connectionStatus === 'DISCONNECTED') : [];
+		const remainingConnected = remainingPlayers.filter(player => player.connectionStatus === 'CONNECTED');
+		let reason: GameFinalResult['reason'] = null;
+		if (winner === null)
+		{
+			if (departed.some(player => player.role === 'SPY'))
+			{
+				reason = 'SPY_DEPARTED';
+			}
+			else if (remainingConnected.length <= 2)
+			{
+				reason = 'INSUFFICIENT_PLAYERS';
+			}
+		}
+		
+		// Choose the next game phase.
+		const nextPhase: 'CLUE_SUBMISSION' | 'FINISHED' | 'TERMINATED' = reason !== null ? 'TERMINATED' : winner !== null ? 'FINISHED' : 'CLUE_SUBMISSION';
+
+		const endedAt = new Date(nowMs);
+
+		// A new round starts with a fresh 60-second deadline.
+		const nextDeadline = nextPhase === 'CLUE_SUBMISSION' ? new Date(nowMs + 60_000) : null;
+
+		// Claim this round resolution.
+		const updated = await tx.game.updateMany(
+		{
+			where:
+			{
+				id: gameId,
+				phase: 'VOTING',
+				phaseEndsAt: game.phaseEndsAt,
+			},
+			data:
+			{
+				phase: nextPhase,
+				currentRoundNumber:
+					nextPhase === 'CLUE_SUBMISSION' ? game.currentRoundNumber + 1 : game.currentRoundNumber,
+				phaseEndsAt: nextDeadline,
+				winner,
+				terminationReason: reason,
+				endedAt: nextPhase === 'CLUE_SUBMISSION' ? null : endedAt,
+			},
+		});
+		
+		if (updated.count !== 1)
+		{
+			throw new Error('ROUND_ALREADY_RESOLVED');
+		}
+		
+		// Save permanent departures only when there was no winner
+		if (departed.length > 0)
+		{
+			await tx.gamePlayer.updateMany(
+			{
+				where:
+				{
+					gameId,
+					id:
+					{
+						in: departed.map(player => player.id)
+					},
+					participationStatus: 'ACTIVE',
+					connectionStatus: 'DISCONNECTED',
+				},
+				data:
+				{
+					participationStatus: 'DEPARTED',
+				}
+			});
+		}
+		
+		// Voting resolves before any remaining disconnections.
+		if (result)
+		{
+			await tx.gameRound.update(
+			{
+				where:
+				{
+					id: round.id
+				},
+				data:
+				{
+					outcome: result.outcome,
+					eliminatedGamePlayerId: eliminated?.id ?? null,
+					resolvedAt: endedAt,
+				},
+			});
+
+			if (eliminated)
+			{
+				await tx.gamePlayer.update(
+				{
+					where:
+					{
+						id: eliminated.id
+					},
+					data:
+					{
+						participationStatus: 'ELIMINATED',
+					},
+				});
+			}
+
+			// Create Round 2, Round 3, etc.
+			if (nextPhase === 'CLUE_SUBMISSION')
+			{
+				await tx.gameRound.create(
+				{
+					data:
+					{
+						gameId,
+						number: game.currentRoundNumber + 1,
+					},
+				});
+			}
+		}
+		
+		// Build the final result for M4, if terminal.
+		const finalResult: GameFinalResult | null = nextPhase === 'CLUE_SUBMISSION' ? null:
+		{
+			gameId,
+			roomId: game.roomId,
+			status: nextPhase,
+			winner,
+			reason,
+			endedAt: endedAt.toISOString(),
+		};
+		
+		return {
+			gameId,
+			roomId: game.roomId,
+			roundNumber: game.currentRoundNumber,
+			outcome: result?.outcome ?? null,
+			eliminatedUserId: eliminated?.userId ?? null,
+			eliminatedRole: eliminated?.role ?? null,
+			departedUserIds: departed.map(player => player.userId),
+			nextPhase,
+			phaseEndsAt: nextDeadline?.toISOString() ?? null,
+			finalResult,
+		};
+	}
+
+	private async publishRoundResolution(resolution: RoundResolutionResult): Promise<void>
+	{
+		const gameId = resolution.gameId;
 
 		// Notify permanently departed players
 		for (const userId of resolution.departedUserIds)
@@ -1113,6 +1196,22 @@ export class GameService
 				},
 			});
 		}
+	}
+
+	async resolveRound(gameId: string, nowMs: number = Date.now()): Promise<RoundResolutionResult>
+	{
+		const resolution = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
+		{
+			// Lock this game before reading its votes
+			await lockGame(tx, gameId);
+
+			return this.resolveRoundInTransaction(tx, gameId, nowMs);
+		},
+		{
+			isolationLevel: 'Serializable'
+		}));
+
+		await this.publishRoundResolution(resolution);
 
 		// Return the result to caller
 		return resolution;
@@ -1188,12 +1287,6 @@ export class GameService
 					throw new Error("PLAYER_NOT_ACTIVE");
 				}
 
-				// Prevent active players from reconnecting after the voting deadline
-				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
-				{
-					throw new Error("ROUND_CLOSING");
-				}
-
 				// Repeated updates are harmless
 				if (player.connectionStatus === newStatus)
 				{
@@ -1201,6 +1294,12 @@ export class GameService
 						roomId: game.roomId,
 						changed: false
 					};
+				}
+
+				// Prevent active players from reconnecting after the voting deadline
+				if (player.participationStatus === "ACTIVE" && newStatus === "CONNECTED" && game.phase === "VOTING" && (game.phaseEndsAt === null || nowMs >= game.phaseEndsAt.getTime()))
+				{
+					throw new Error("ROUND_CLOSING");
 				}
 
 				// Update only if the player still has the status we read earlier
@@ -1273,7 +1372,7 @@ export class GameService
 		}
 
 		// Save the departure and possible game termination together in a database transaction
-		const result = await this.prisma.$transaction(async tx =>
+		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
 		{
 
 			await lockGame(tx, gameId);
@@ -1435,7 +1534,7 @@ export class GameService
 		},
 		{
 			isolationLevel: "Serializable"
-		});
+		}));
 
 		// Repeated requests don't produce duplicate events
 		if (!result.changed)
@@ -1468,6 +1567,91 @@ export class GameService
 		}
 
 		return result;
+	}
+
+	async extendDeadlineForRecovery(gameId: string, recoveryTimeMs: number) : Promise<void>
+	{
+		// Validate recovery input
+		const minimumDeadline = new Date(recoveryTimeMs + 30_000);
+
+		if (typeof gameId !== "string" || gameId.trim() === "" || !Number.isSafeInteger(recoveryTimeMs) || Number.isNaN(minimumDeadline.getTime()))
+		{
+			throw new Error("INVALID_RECOVERY_REQUEST");
+		}
+
+		await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
+		{
+			// Prevent concurrent gameplay modifications
+			await lockGame(tx, gameId);
+
+			const game = await tx.game.findUnique(
+			{
+				where:
+				{
+					id: gameId,
+				},
+				select:
+				{
+					phase: true,
+					phaseEndsAt: true,
+				}
+			});
+
+			if (!game)
+			{
+				throw new Error("GAME_NOT_FOUND");
+			}
+
+			// Terminal games must remain unchanged
+			if (game.phase === "FINISHED" || game.phase === "TERMINATED")
+			{
+				return ;
+			}
+
+			// Only timed gameplay phases can be recovered
+			if (game.phase !== "CLUE_SUBMISSION" && game.phase !== "DISCUSSION" && game.phase !== "VOTING")
+			{
+				throw new Error("INVALID_GAME_STATE");
+			}
+
+			if (game.phaseEndsAt === null)
+			{
+				throw new Error("INVALID_GAME_STATE");
+			}
+
+			// Never shorten the existing deadline
+			const recoveryDeadline = new Date(Math.max(game.phaseEndsAt.getTime(), minimumDeadline.getTime()));
+
+			// No update is necessary if enough time remains
+			if (recoveryDeadline.getTime() === game.phaseEndsAt.getTime())
+			{
+				return ;
+			}
+
+			// Update only the authoritative deadline
+			const updated = await tx.game.updateMany(
+			{
+				where:
+				{
+					id: gameId,
+					phase: game.phase,
+					phaseEndsAt: game.phaseEndsAt,
+				},
+				data:
+				{
+					phaseEndsAt: recoveryDeadline,
+				}
+			});
+
+			if (updated.count !== 1)
+			{
+				throw new Error("RECOVERY_STATE_CHANGED");
+			}
+		},
+		{
+			isolationLevel: "Serializable"
+		})
+		);
 	}
 
 	async advancePhaseIfExpired(gameId: string, nowMs: number = Date.now()): Promise<boolean>
@@ -1514,7 +1698,7 @@ export class GameService
 		if (game.phase === "CLUE_SUBMISSION")
 		{
 			nextPhase = "DISCUSSION";
-			durationMs = 120_000;
+			durationMs = 90_000;
 		}
 		else if (game.phase === "DISCUSSION")
 		{
@@ -1531,7 +1715,7 @@ export class GameService
 			return false;
 		}
 
-		const nextDeadline = new Date(deadlineMs + durationMs);
+		const nextDeadline = new Date(Math.max(deadlineMs, nowMs) + durationMs);
 
 		const updated = await this.prisma.game.updateMany(
 		{
