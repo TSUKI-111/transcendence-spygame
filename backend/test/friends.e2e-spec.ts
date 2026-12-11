@@ -24,7 +24,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
 
-describe('Friends — reciprocity and isolation', () => {
+describe('Friends — requests, consent and isolation', () => {
   let app: INestApplication<App> | undefined;
   let prisma: PrismaService;
   let databaseVerified = false;
@@ -36,7 +36,7 @@ describe('Friends — reciprocity and isolation', () => {
       username: `friend_${label}_${suffix}`,
       displayName: `${label}_${suffix}`,
       email: `friend_${label}_${suffix}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'A secret phrase used for testing',
       avatarId: label === 'b' ? 8 : 1,
     };
   }
@@ -99,13 +99,13 @@ describe('Friends — reciprocity and isolation', () => {
   afterAll(async () => {
     try {
       if (databaseVerified) {
-        // Suppression limitée aux comptes de cette exécution.
-        // Sessions et amitiés sont supprimées par cascade.
+        // Delete only accounts created by this execution.
+        // Related sessions and friendships are deleted by cascade.
         await prisma.user.deleteMany({
           where: {
-            OR: accounts.map((account) => ({
-              email: account.email,
-              username: account.username,
+            OR: accounts.map(({ email, username }) => ({
+              email,
+              username,
             })),
           },
         });
@@ -119,7 +119,7 @@ describe('Friends — reciprocity and isolation', () => {
     }
   }, 30_000);
 
-  it('protects friend lists and handles reciprocal friendship', async () => {
+  it('enforces consent, request isolation and reciprocal friendships', async () => {
     if (!app || !databaseVerified) {
       throw new Error('Test application or database is not initialized');
     }
@@ -175,7 +175,6 @@ describe('Friends — reciprocity and isolation', () => {
         throw new Error('Session cookie is missing');
       }
 
-      // Supertest utilise HTTP : cookie transmis explicitement.
       return {
         profile,
         cookie: sessionHeader.split(';')[0]!,
@@ -191,49 +190,112 @@ describe('Friends — reciprocity and isolation', () => {
       return response.body;
     }
 
+    async function readRequests(cookie: string) {
+      const response = await request(server)
+        .get('/friends/requests')
+        .set('Cookie', cookie)
+        .expect(200);
+
+      return response.body;
+    }
+
+    function sendRequest(cookie: string, username: string) {
+      return request(server)
+        .post('/friends/requests')
+        .set('Origin', ORIGIN)
+        .set('Cookie', cookie)
+        .send({ username });
+    }
+
+    function act(
+      cookie: string,
+      requestId: number,
+      action: 'accept' | 'decline',
+    ) {
+      return request(server)
+        .post(`/friends/requests/${requestId}/${action}`)
+        .set('Origin', ORIGIN)
+        .set('Cookie', cookie);
+    }
+
+    function remove(cookie: string, friendId: number) {
+      return request(server)
+        .delete(`/friends/${friendId}`)
+        .set('Origin', ORIGIN)
+        .set('Cookie', cookie);
+    }
+
+    function getRequestId(body: { id?: unknown }): number {
+      if (
+        typeof body.id !== 'number' ||
+        !Number.isSafeInteger(body.id) ||
+        body.id < 1
+      ) {
+        throw new Error('Invalid friend request ID');
+      }
+
+      return body.id;
+    }
+
     const a = await registerAndLogin(accountA);
     const b = await registerAndLogin(accountB);
     const c = await registerAndLogin(accountC);
 
-    // 1. Les trois routes refusent les requêtes anonymes.
-    await request(server)
-      .get('/friends')
-      .expect(401);
+    async function expectNoFriends() {
+      for (const user of [a, b, c]) {
+        expect(await readFriends(user.cookie)).toEqual([]);
+      }
+    }
+
+    async function expectNoRequests() {
+      for (const user of [a, b, c]) {
+        expect(await readRequests(user.cookie)).toEqual({
+          incoming: [],
+          outgoing: [],
+        });
+      }
+    }
+
+    // Every route requires an authenticated session.
+    await request(server).get('/friends').expect(401);
+    await request(server).get('/friends/requests').expect(401);
 
     await request(server)
-      .post('/friends')
+      .post('/friends/requests')
       .set('Origin', ORIGIN)
       .send({ username: accountB.username })
       .expect(401);
+
+    for (const action of ['accept', 'decline']) {
+      await request(server)
+        .post(`/friends/requests/1/${action}`)
+        .set('Origin', ORIGIN)
+        .expect(401);
+    }
 
     await request(server)
       .delete(`/friends/${b.profile.id}`)
       .set('Origin', ORIGIN)
       .expect(401);
 
-    // 2. Les nouveaux comptes n'ont aucun ami.
-    for (const user of [a, b, c]) {
-      expect(await readFriends(user.cookie)).toEqual([]);
-    }
-
-    // 3. Rejets métier : soi-même et utilisateur inconnu.
+    // The former immediate-friendship endpoint must be unavailable.
     await request(server)
       .post('/friends')
       .set('Origin', ORIGIN)
       .set('Cookie', a.cookie)
-      .send({ username: accountA.username })
-      .expect(400);
-
-    await request(server)
-      .post('/friends')
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .send({ username: `missing_${suffix}` })
+      .send({ username: accountB.username })
       .expect(404);
 
-    // 4. Le client ne peut pas imposer le demandeur.
+    await expectNoFriends();
+    await expectNoRequests();
+
+    // Self-requests and unknown recipients are rejected.
+    await sendRequest(a.cookie, accountA.username).expect(400);
+    await sendRequest(a.cookie, `missing_${suffix}`).expect(404);
+
+    // The requester identity must come from the session.
     const injectedIdentity = await request(server)
-      .post('/friends')
+      .post('/friends/requests')
       .set('Origin', ORIGIN)
       .set('Cookie', c.cookie)
       .send({
@@ -246,100 +308,233 @@ describe('Friends — reciprocity and isolation', () => {
       'property requesterId should not exist',
     );
 
-    // 5. Une origine externe ne peut pas créer l'amitié.
     await request(server)
-      .post('/friends')
-      .set('Origin', 'https://site-externe.example')
+      .post('/friends/requests')
+      .set('Origin', 'https://external.example')
       .set('Cookie', a.cookie)
       .send({ username: accountB.username })
       .expect(403);
 
-    for (const user of [a, b, c]) {
-      expect(await readFriends(user.cookie)).toEqual([]);
+    await expectNoRequests();
+
+    // A sends B an invitation. No friendship exists yet.
+    const sent = await sendRequest(
+      a.cookie,
+      accountB.username,
+    ).expect(201);
+
+    const firstRequestId = getRequestId(sent.body);
+
+    expect(sent.body).toEqual({
+      id: firstRequestId,
+      status: 'PENDING',
+      createdAt: expect.any(String),
+      requester: a.profile,
+      recipient: b.profile,
+    });
+
+    const pending = await prisma.friendship.findUniqueOrThrow({
+      where: { id: firstRequestId },
+    });
+
+    expect(pending.requesterId).toBe(a.profile.id);
+    expect(pending.recipientId).toBe(b.profile.id);
+    expect(pending.status).toBe('PENDING');
+    expect(pending.acceptedAt).toBeNull();
+
+    expect(await readRequests(a.cookie)).toEqual({
+      incoming: [],
+      outgoing: [sent.body],
+    });
+
+    expect(await readRequests(b.cookie)).toEqual({
+      incoming: [sent.body],
+      outgoing: [],
+    });
+
+    expect(await readRequests(c.cookie)).toEqual({
+      incoming: [],
+      outgoing: [],
+    });
+
+    await expectNoFriends();
+
+    // Neither direction can create a duplicate pending request.
+    await sendRequest(a.cookie, accountB.username).expect(409);
+    await sendRequest(b.cookie, accountA.username).expect(409);
+
+    // Only the recipient can accept or decline.
+    for (const cookie of [a.cookie, c.cookie]) {
+      await act(cookie, firstRequestId, 'accept').expect(404);
+      await act(cookie, firstRequestId, 'decline').expect(404);
     }
 
-    // 6. A ajoute B : le profil public de B est retourné.
-    const added = await request(server)
-      .post('/friends')
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .send({ username: accountB.username })
-      .expect(201);
+    // Removing a friend cannot cancel a pending request.
+    await remove(a.cookie, b.profile.id).expect(404);
 
-    expect(added.body).toEqual(b.profile);
+    for (const action of ['accept', 'decline']) {
+      await request(server)
+        .post(`/friends/requests/${firstRequestId}/${action}`)
+        .set('Origin', 'https://external.example')
+        .set('Cookie', b.cookie)
+        .expect(403);
+    }
 
-    // Régression : chaque utilisateur doit voir L'AUTRE.
+    expect(await readRequests(b.cookie)).toEqual({
+      incoming: [sent.body],
+      outgoing: [],
+    });
+
+    // Declining deletes the invitation without creating a friendship.
+    const declined = await act(
+      b.cookie,
+      firstRequestId,
+      'decline',
+    ).expect(204);
+
+    expect(declined.text).toBe('');
+
+    expect(
+      await prisma.friendship.findUnique({
+        where: { id: firstRequestId },
+      }),
+    ).toBeNull();
+
+    await act(b.cookie, firstRequestId, 'accept').expect(404);
+    await act(b.cookie, firstRequestId, 'decline').expect(404);
+    await expectNoFriends();
+    await expectNoRequests();
+
+    // A new invitation can be sent after a decline.
+    const resent = await sendRequest(
+      a.cookie,
+      accountB.username,
+    ).expect(201);
+
+    const secondRequestId = getRequestId(resent.body);
+
+    const accepted = await act(
+      b.cookie,
+      secondRequestId,
+      'accept',
+    ).expect(204);
+
+    expect(accepted.text).toBe('');
+
+    const storedFriendship = await prisma.friendship.findUniqueOrThrow({
+      where: { id: secondRequestId },
+    });
+
+    expect(storedFriendship.status).toBe('ACCEPTED');
+    expect(storedFriendship.acceptedAt).toBeInstanceOf(Date);
+
+    // Each participant sees the other user's public profile.
     expect(await readFriends(a.cookie)).toEqual([b.profile]);
     expect(await readFriends(b.cookie)).toEqual([a.profile]);
     expect(await readFriends(c.cookie)).toEqual([]);
+    await expectNoRequests();
 
-    // 7. Doublon dans les deux sens.
-    await request(server)
-      .post('/friends')
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .send({ username: accountB.username })
-      .expect(409);
+    // An accepted relationship cannot be accepted or declined again.
+    await act(b.cookie, secondRequestId, 'accept').expect(404);
+    await act(b.cookie, secondRequestId, 'decline').expect(404);
+    await sendRequest(a.cookie, accountB.username).expect(409);
+    await sendRequest(b.cookie, accountA.username).expect(409);
 
-    await request(server)
-      .post('/friends')
-      .set('Origin', ORIGIN)
-      .set('Cookie', b.cookie)
-      .send({ username: accountA.username })
-      .expect(409);
+    // An unrelated user cannot remove the relationship.
+    await remove(c.cookie, b.profile.id).expect(404);
 
-    // 8. C ne peut pas supprimer l'amitié A-B.
     await request(server)
       .delete(`/friends/${b.profile.id}`)
-      .set('Origin', ORIGIN)
-      .set('Cookie', c.cookie)
-      .expect(404);
-
-    // Une origine externe ne peut pas la supprimer non plus.
-    await request(server)
-      .delete(`/friends/${b.profile.id}`)
-      .set('Origin', 'https://site-externe.example')
+      .set('Origin', 'https://external.example')
       .set('Cookie', a.cookie)
       .expect(403);
 
     expect(await readFriends(a.cookie)).toEqual([b.profile]);
     expect(await readFriends(b.cookie)).toEqual([a.profile]);
-    expect(await readFriends(c.cookie)).toEqual([]);
 
-    // 9. A supprime l'amitié pour les deux utilisateurs.
-    const removed = await request(server)
-      .delete(`/friends/${b.profile.id}`)
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .expect(204);
+    // The requester can remove the accepted friendship for both users.
+    await remove(a.cookie, b.profile.id).expect(204);
+    await expectNoFriends();
+    await remove(a.cookie, b.profile.id).expect(404);
 
-    expect(removed.text).toBe('');
-    expect(await readFriends(a.cookie)).toEqual([]);
-    expect(await readFriends(b.cookie)).toEqual([]);
+    // Simultaneous opposite requests must create exactly one row.
+    const simultaneous = await Promise.all([
+      sendRequest(a.cookie, accountB.username),
+      sendRequest(b.cookie, accountA.username),
+    ]);
 
-    // Une deuxième suppression ne trouve plus de relation.
-    await request(server)
-      .delete(`/friends/${b.profile.id}`)
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .expect(404);
+    expect(
+      simultaneous.map((response) => response.status).sort(),
+    ).toEqual([201, 409]);
 
-    // 10. Après un nouvel ajout, B peut aussi supprimer.
-    await request(server)
-      .post('/friends')
-      .set('Origin', ORIGIN)
-      .set('Cookie', a.cookie)
-      .send({ username: accountB.username })
-      .expect(201);
+    const pairWhere = {
+      OR: [
+        {
+          requesterId: a.profile.id,
+          recipientId: b.profile.id,
+        },
+        {
+          requesterId: b.profile.id,
+          recipientId: a.profile.id,
+        },
+      ],
+    };
 
-    await request(server)
-      .delete(`/friends/${a.profile.id}`)
-      .set('Origin', ORIGIN)
-      .set('Cookie', b.cookie)
-      .expect(204);
+    const relationships = await prisma.friendship.findMany({
+      where: pairWhere,
+    });
 
-    for (const user of [a, b, c]) {
-      expect(await readFriends(user.cookie)).toEqual([]);
+    expect(relationships).toHaveLength(1);
+
+    const concurrentRequest = relationships[0]!;
+
+    expect(concurrentRequest.status).toBe('PENDING');
+    expect(concurrentRequest.acceptedAt).toBeNull();
+    await expectNoFriends();
+
+    const recipientCookie =
+      concurrentRequest.recipientId === a.profile.id
+        ? a.cookie
+        : b.cookie;
+
+    // Only one simultaneous acceptance may transition the request.
+    const acceptances = await Promise.all([
+      act(recipientCookie, concurrentRequest.id, 'accept'),
+      act(recipientCookie, concurrentRequest.id, 'accept'),
+    ]);
+
+    expect(
+      acceptances.map((response) => response.status).sort(),
+    ).toEqual([204, 404]);
+
+    expect(
+      await prisma.friendship.count({ where: pairWhere }),
+    ).toBe(1);
+
+    expect(await readFriends(a.cookie)).toEqual([b.profile]);
+    expect(await readFriends(b.cookie)).toEqual([a.profile]);
+    await expectNoRequests();
+
+    // B can also remove an accepted friendship.
+    await remove(b.cookie, a.profile.id).expect(204);
+    await expectNoFriends();
+    await expectNoRequests();
+
+    // Invalid identifiers must be rejected before reaching Prisma.
+    for (const invalidId of ['abc', '0', '-1', '2147483648']) {
+      for (const action of ['accept', 'decline']) {
+        await request(server)
+          .post(`/friends/requests/${invalidId}/${action}`)
+          .set('Origin', ORIGIN)
+          .set('Cookie', b.cookie)
+          .expect(400);
+      }
+
+      await request(server)
+        .delete(`/friends/${invalidId}`)
+        .set('Origin', ORIGIN)
+        .set('Cookie', a.cookie)
+        .expect(400);
     }
   }, 30_000);
 });

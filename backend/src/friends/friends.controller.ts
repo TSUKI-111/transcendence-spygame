@@ -23,24 +23,59 @@ import { FriendsService } from './friends.service.js';
 export class FriendsController {
   constructor(private readonly friendsService: FriendsService) {}
 
-  @Post()
+  @Post('requests')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
-  add(
+  sendRequest(
     @Req() req: RequestWithUser,
     @Body() dto: AddFriendDto,
   ) {
-    const userId = this.getUserId(req);
+    return this.friendsService.sendRequest(
+      this.getUserId(req),
+      dto.username,
+    );
+  }
 
-    return this.friendsService.add(userId, dto.username);
+  @Get('requests')
+  @Header('Cache-Control', 'no-store')
+  listRequests(@Req() req: RequestWithUser) {
+    return this.friendsService.listRequests(this.getUserId(req));
+  }
+
+  @Post('requests/:requestId/accept')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  async acceptRequest(
+    @Req() req: RequestWithUser,
+    @Param('requestId', ParseIntPipe) requestId: number,
+  ): Promise<void> {
+    this.validateId(requestId);
+
+    await this.friendsService.acceptRequest(
+      this.getUserId(req),
+      requestId,
+    );
+  }
+
+  @Post('requests/:requestId/decline')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  async declineRequest(
+    @Req() req: RequestWithUser,
+    @Param('requestId', ParseIntPipe) requestId: number,
+  ): Promise<void> {
+    this.validateId(requestId);
+
+    await this.friendsService.declineRequest(
+      this.getUserId(req),
+      requestId,
+    );
   }
 
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@Req() req: RequestWithUser) {
-    const userId = this.getUserId(req);
-
-    return this.friendsService.list(userId);
+    return this.friendsService.list(this.getUserId(req));
   }
 
   @Delete(':userId')
@@ -50,17 +85,22 @@ export class FriendsController {
     @Req() req: RequestWithUser,
     @Param('userId', ParseIntPipe) friendId: number,
   ): Promise<void> {
-    const userId = this.getUserId(req);
+    this.validateId(friendId);
 
+    await this.friendsService.remove(
+      this.getUserId(req),
+      friendId,
+    );
+  }
+
+  private validateId(id: number): void {
     if (
-      !Number.isSafeInteger(friendId) ||
-      friendId < 1 ||
-      friendId > 2_147_483_647
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      id > 2_147_483_647
     ) {
-      throw new BadRequestException('Invalid user ID');
+      throw new BadRequestException('Invalid ID');
     }
-
-    await this.friendsService.remove(userId, friendId);
   }
 
   private getUserId(req: RequestWithUser): number {
