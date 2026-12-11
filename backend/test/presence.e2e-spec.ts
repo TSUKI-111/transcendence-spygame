@@ -285,12 +285,23 @@ describe('Presence — privacy and multiple sessions', () => {
 
     await expect(connect()).rejects.toThrow('Unauthorized connection');
 
-    await request(baseUrl)
-      .post('/friends')
+    const invitation = await request(baseUrl)
+      .post('/friends/requests')
       .set('Origin', ORIGIN)
       .set('Cookie', cookieA)
       .send({ username: accountB.username })
       .expect(201);
+
+    // Pending requests must not expose friends-only presence.
+    await expectPresence(cookieA, []);
+    await expectPresence(cookieB1, []);
+    await expectPresence(cookieC, []);
+
+    await request(baseUrl)
+      .post(`/friends/requests/${invitation.body.id}/accept`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookieB1)
+      .expect(204);
 
     // Un login HTTP seul ne rend pas l'utilisateur en ligne.
     await expectPresence(cookieA, [{ userId: idB, online: false }]);
@@ -363,12 +374,24 @@ describe('Presence — privacy and multiple sessions', () => {
     expect(b2.connected).toBe(true);
 
     // Restaurer l'amitié retrouve immédiatement la présence de B.
-    await request(baseUrl)
-      .post('/friends')
+    const restoredInvitation = await request(baseUrl)
+      .post('/friends/requests')
       .set('Origin', ORIGIN)
       .set('Cookie', cookieA)
       .send({ username: accountB.username })
       .expect(201);
+
+    // B is connected, but a pending request must not reveal presence.
+    expect(b2.connected).toBe(true);
+    await expectPresence(cookieA, []);
+    await expectPresence(cookieB2, []);
+
+    // B1 was revoked earlier. Accept using the valid B2 session.
+    await request(baseUrl)
+      .post(`/friends/requests/${restoredInvitation.body.id}/accept`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookieB2)
+      .expect(204);
 
     await expectPresence(cookieA, [{ userId: idB, online: true }]);
 
