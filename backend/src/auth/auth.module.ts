@@ -8,9 +8,10 @@ import { PasswordService } from './password.service.js';
 import { SessionService } from './session.service.js';
 import { WsSessionAuthService } from './ws-session-auth.service.js';
 import { SessionConnectionsService } from './session-connections.service.js';
+import { AvatarsModule } from '../avatars/avatars.module.js';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, AvatarsModule],
   controllers: [AuthController],
   providers: [
     AuthService,
