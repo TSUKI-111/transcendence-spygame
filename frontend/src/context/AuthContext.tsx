@@ -24,11 +24,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function loadUser() {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-    if (res.ok) setUser(await res.json());
+    if (res.ok) {
+      const data = await res.json();
+      setUser(data);
+      localStorage.setItem("authUser", String(data.id));
+    }
   }
 
   useEffect(() => {
     loadUser().finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    function onStorage(e: StorageEvent) {
+      if (e.key === "authUser") window.location.reload();
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   async function logout() {
@@ -36,7 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     method: "POST",
     credentials: "same-origin",
   });
-  if (res.ok) setUser(null);   // only clear when the server confirms
+  if (res.ok) {
+    setUser(null);
+    localStorage.removeItem("authUser");
+  }
 }
 
   return (

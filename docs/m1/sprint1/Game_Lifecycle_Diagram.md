@@ -4,7 +4,7 @@ flowchart TD
     B -- No --> X["Reject start request"]
     B -- Yes --> R["ROLE_ASSIGNMENT"]
     R --> C["CLUE_SUBMISSION — 60s"]
-    C -- Deadline --> D["DISCUSSION — 120s"]
+    C -- Deadline --> D["DISCUSSION — 90s"]
     D -- Deadline --> V["VOTING — 30s"]
     V -- Deadline --> Q["Automatic round resolution"]
     Q --> W{"Voting produces a winner?"}

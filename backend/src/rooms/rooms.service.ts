@@ -69,7 +69,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   private async deleteTerminalGameGraph(
     tx: GameGraphTransaction,
     gameId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // Restrict FKs: Votes/Clues -> GameRound & GamePlayer; GameRound -> Game
     // & GamePlayer; GamePlayer -> Game; Game -> Room.
     await tx.vote.deleteMany({
@@ -84,22 +84,24 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     await tx.gamePlayer.deleteMany({
       where: { gameId },
     });
-    await tx.game.deleteMany({
+    const deletedGame = await tx.game.deleteMany({
       where: { id: gameId },
     });
+
+    return deletedGame.count === 1;
   }
 
   private async cleanupTerminalGameAndRoom(
     gameId: string,
     roomId: string,
   ): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const deletedGameId = await this.prisma.$transaction(async (tx) => {
       const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
       `;
 
       if (lockedRoom.length === 0) {
-        return;
+        return null;
       }
 
       const room = await tx.room.findUnique({
@@ -108,7 +110,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (!room || room.status !== 'FINISHED') {
-        return;
+        return null;
       }
 
       const game = await tx.game.findUnique({
@@ -125,7 +127,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         game.roomId !== roomId ||
         !this.isTerminalGamePhase(game.phase)
       ) {
-        return;
+        return null;
       }
 
       // Preserve the game data while room members still need the final result.
@@ -134,10 +136,10 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (remainingPlayers > 0) {
-        return;
+        return null;
       }
 
-      await this.deleteTerminalGameGraph(tx, gameId);
+      const gameWasDeleted = await this.deleteTerminalGameGraph(tx, gameId);
 
       const deletedRoom = await tx.room.deleteMany({
         where: {
@@ -151,7 +153,17 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           'Room changed during terminal game cleanup',
         );
       }
+      return gameWasDeleted ? gameId : null;
     });
+    if (deletedGameId) {
+      await this.gameEventsService.publish({
+        name: 'game.deleted',
+        roomId,
+        payload: {
+          gameId: deletedGameId,
+        },
+      });
+    }
   }
 
   private async handleGameEnded(result: GameFinalResult): Promise<void> {
@@ -211,60 +223,139 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createRoom(dto: CreateRoomDto, userId: number) {
-    const member = await this.prisma.roomPlayer.findUnique({
-      where: { userId },
-      select: {
-        roomId: true,
-        room: {
-          select: {
-            status: true,
-          },
-        },
-      },
-    });
-
-    if (member) {
-      if (
-        member.room.status === 'WAITING' ||
-        member.room.status === 'IN_GAME'
-      ) {
-        throw new ConflictException(
-          'You are already a member of an active room',
-        );
-      }
-
-      await this.prisma.roomPlayer.deleteMany({
-        where: {
-          userId,
-          roomId: member.roomId,
-        },
-      });
-    }
     let code: string | undefined;
     let hash: string | undefined;
+
     if (dto.is_private === true) {
       code = generateInviteCode();
       hash = hashInviteCode(code);
     }
 
-    const data = {
-      name: dto.name,
-      maxPlayers: dto.maxPlayers,
-      isPrivate: dto.is_private,
-      hostId: userId,
-      inviteCode: hash ?? null,
-      players: { create: { userId } },
-    };
+    let previousRoomId: string | undefined;
 
-    const room = await this.prisma.room.create({ data: data });
-    const { inviteCode: _hash, ...roomWithoutHash } = room;
-    if (code !== undefined) {
-      return {
-        room: roomWithoutHash,
-        inviteCode: code,
-      };
+    try {
+      const room = await this.prisma.$transaction(
+        async (tx) => {
+          const member = await tx.roomPlayer.findUnique({
+            where: { userId },
+            select: {
+              roomId: true,
+              room: {
+                select: {
+                  status: true,
+                },
+              },
+            },
+          });
+
+          if (member) {
+            if (
+              member.room.status === 'WAITING' ||
+              member.room.status === 'IN_GAME'
+            ) {
+              throw new ConflictException(
+                'You are already a member of an active room',
+              );
+            }
+
+            // The previous room is terminal. Remove only this user's
+            // membership; terminal room cleanup happens after commit.
+            await tx.roomPlayer.deleteMany({
+              where: {
+                userId,
+                roomId: member.roomId,
+              },
+            });
+
+            previousRoomId = member.roomId;
+          }
+
+          return tx.room.create({
+            data: {
+              name: dto.name,
+              maxPlayers: dto.maxPlayers,
+              isPrivate: dto.is_private,
+              hostId: userId,
+              inviteCode: hash ?? null,
+              players: {
+                create: { userId },
+              },
+            },
+          });
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
+      );
+
+      // Cleanup is best-effort: a cleanup failure must not make the client
+      // believe that room creation failed after the transaction committed.
+      if (previousRoomId) {
+        try {
+          const previousRoom = await this.prisma.room.findUnique({
+            where: { id: previousRoomId },
+            select: { game: { select: { id: true } } },
+          });
+
+          if (previousRoom?.game) {
+            await this.cleanupTerminalGameAndRoom(
+              previousRoom.game.id,
+              previousRoomId,
+            );
+          } else {
+            // A terminal room without a Game may also be empty now.
+            await this.prisma.room.deleteMany({
+              where: {
+                id: previousRoomId,
+                status: 'FINISHED',
+                players: { none: {} },
+              },
+            });
+          }
+        } catch (cleanupError: unknown) {
+          this.logger.warn(
+            `Could not clean up previous room ${previousRoomId}: ${
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError)
+            }`,
+          );
+        }
+      }
+
+      const { inviteCode: _hash, ...roomWithoutHash } = room;
+
+      if (code !== undefined) {
+        return {
+          room: roomWithoutHash,
+          inviteCode: code,
+        };
+      }
+
+      return { room: roomWithoutHash };
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException(
+            'You are already a member of a room or the room conflicts with an existing record',
+          );
+        }
+
+        if (error.code === 'P2034') {
+          throw new ConflictException(
+            'Concurrent room modification. Please retry.',
+          );
+        }
+
+        if (error.code === 'P2024') {
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+        }
+      }
+
+      throw error;
     }
-    return { room: roomWithoutHash };
   }
 
   async findAll() {
@@ -970,7 +1061,11 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           }
 
           if (this.isTerminalGamePhase(room.game.phase)) {
-            await this.deleteTerminalGameGraph(tx, room.game.id);
+            const gameWasDeleted = await this.deleteTerminalGameGraph(
+              tx,
+              room.game.id,
+            );
+
             await tx.room.delete({
               where: { id: roomId },
             });
@@ -979,6 +1074,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               roomDeleted: true as const,
               previousHostId,
               newHostId: null,
+              deletedGameId: gameWasDeleted ? room.game.id : null,
             };
           }
         }
@@ -1027,6 +1123,16 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           newHostId,
         };
       });
+
+      if ('deletedGameId' in result && result.deletedGameId) {
+        await this.gameEventsService.publish({
+          name: 'game.deleted',
+          roomId,
+          payload: {
+            gameId: result.deletedGameId,
+          },
+        });
+      }
 
       // 4. Publier les événements M4
       this.roomEventPublisher.publishPlayerLeft({

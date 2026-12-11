@@ -38,22 +38,27 @@ export default function GamePage() {
     clueError,
     myState,
     finalResult,
+    loadError,
     submitClue,
     submitVote,
-  } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
+  } = useGame(roomId, gameId, null);
 
   const [room, setRoom] = useState<Room | null>(null);
 
   const { secondsLeft, totalSeconds: phaseTotal } = useCountdown(phaseEvent);
 
-  const [roleSeen, setRoleSeen] = useState(false);
+  const [roleSeen, setRoleSeen] = useState(
+    localStorage.getItem(`roleSeen:${gameId}`) === "true",
+  );
 
   useEffect(() => {
-    const id = setTimeout(() => setRoleSeen(true), 10000);
+    const id = setTimeout(() => {
+      setRoleSeen(true);
+      localStorage.setItem(`roleSeen:${gameId}`, "true");
+    }, 4000);
     return () => clearTimeout(id);
   }, []);
 
-  // Remember this game so the Play page can offer "Rejoin".
   useEffect(() => {
     if (!user || !roomId || !gameId) return;
     saveCurrentRoom(user.id, roomId, `/rooms/${roomId}/game/${gameId}`);
@@ -74,8 +79,6 @@ export default function GamePage() {
     navigate("/play");
   }
 
-  if (!roomId || !gameId) return <p>Invalid game link</p>;
-
   useEffect(() => {
     if (!roomId) return;
     fetch(`/api/rooms/${roomId}`)
@@ -85,6 +88,22 @@ export default function GamePage() {
       })
       .catch(() => {});
   }, [roomId]);
+
+  if (!roomId || !gameId) return <p>Invalid game link</p>;
+  if (loadError && !finalResult)
+    return (
+      <div className="min-h-screen bg-slate-950 p-6 text-white">
+        <p>{loadError}</p>
+        <button
+          onClick={leaveAfterGame}
+          className="mt-4 rounded-lg bg-violet-500 px-4 py-2"
+        >
+          Back to Play
+        </button>
+      </div>
+    );
+  if (roleSeen && !phaseEvent && !finalResult)
+    return <p className="min-h-screen bg-slate-950 p-6 text-white">Loading...</p>;
 
   const phase: Phase = finalResult
     ? "RESULT"
@@ -108,17 +127,13 @@ export default function GamePage() {
     offline: offline[p.id] ?? false,
   }));
 
-  const lastRoundText = !lastRound
-    ? null
-    : lastRound.outcome === "ELIMINATED"
-      ? `${players.find((p) => p.id === lastRound.eliminatedUserId)?.displayName ?? "?"} was eliminated (${lastRound.eliminatedRole})`
-      : lastRound.outcome === "TIE"
-        ? "Tie: nobody eliminated"
-        : "No votes: nobody eliminated";
+  const eliminatedName =
+    players.find((p) => p.id === lastRound?.eliminatedUserId)?.displayName ??
+    "?";
 
   if (!user) return <div> loading failed .... </div>;
   return (
-    <main className="flex min-h-screen flex-col p-4 text-white sm:p-6">
+    <main className="flex min-h-screen bg-slate-950 flex-col p-4 text-white sm:p-6">
       <div
         id="game header"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-500/20 pb-4"
@@ -128,7 +143,6 @@ export default function GamePage() {
           lobby
         </h1>
 
-        {/* stepper */}
         <div className="order-3 flex w-full flex-wrap items-center justify-center gap-2 sm:gap-3 xl:order-2 xl:w-auto xl:justify-start">
           {steps.map((step, i) => {
             const isActive = i === currentStep;
@@ -167,7 +181,6 @@ export default function GamePage() {
           })}
         </div>
 
-        {/* player chip */}
         <div className="order-2 flex shrink-0 items-center gap-2 xl:order-3">
           <img
             src={avatarSrc(user.avatarId)}
@@ -181,7 +194,8 @@ export default function GamePage() {
       {/* <div className="flex gap-2"></div> */}
       {myState &&
         shownPhase !== "ROLE" &&
-        shownPhase !== "CLUE_SUBMISSION" && (
+        shownPhase !== "CLUE_SUBMISSION" &&
+        shownPhase !== "RESULT" && (
         <div
           className={
             "mx-auto mt-4 flex w-fit items-center gap-2 rounded-2xl border-2 px-6 py-2 text-lg font-semibold " +
@@ -195,8 +209,24 @@ export default function GamePage() {
             : `Detective · word: ${myState.secretWord}`}
         </div>
       )}
-      {lastRoundText && (
-        <p className="mt-4 text-sm text-slate-300">{lastRoundText}</p>
+      {lastRound && (
+        <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-violet-500/50 bg-slate-950 px-4 py-1.5 font-mono text-sm">
+          {lastRound.outcome === "ELIMINATED" ? (
+            <>
+              <span className="font-bold">{eliminatedName}</span>
+              <span className="text-slate-300">was eliminated</span>
+              <span className="rounded-full bg-violet-700 px-2 py-0.5 text-xs uppercase text-violet-200">
+                {lastRound.eliminatedRole}
+              </span>
+            </>
+          ) : (
+            <span className="text-slate-300">
+              {lastRound.outcome === "TIE"
+                ? "Tie: nobody eliminated"
+                : "No votes: nobody eliminated"}
+            </span>
+          )}
+        </div>
       )}
 
       {shownPhase === "ROLE" && (
@@ -240,6 +270,11 @@ export default function GamePage() {
           totalSeconds={phaseTotal}
           onSubmitVote={submitVote}
           roomId={roomId}
+          alreadyVoted={
+            myState?.hasSubmittedVote &&
+            myState.phase === "VOTING" &&
+            myState.roundNumber === phaseEvent?.roundNumber
+          }
         />
       )}
       {shownPhase === "RESULT" && finalResult && (
@@ -253,8 +288,10 @@ export default function GamePage() {
       {shownPhase !== "RESULT" && (
         <button
           type="button"
-          onClick={leaveAfterGame}
-          className="mt-8 self-start rounded-lg border border-red-500/50 px-3 py-2 text-sm text-red-400 sm:mt-12"
+          onClick={() => {
+            if (window.confirm("Leave the game?")) leaveAfterGame();
+          }}
+          className="mt-8 self-start cursor-pointer rounded-lg border hover:text-black hover:bg-lime-300 border-red-500/50 px-3 py-2 text-sm text-red-400 sm:mt-12"
         >
           Leave game
         </button>

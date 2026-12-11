@@ -42,7 +42,10 @@ export default function AppLayout() {
         <h1 className="text-xs md:text-3xl lg:text-4xl whitespace-nowrap">
           SPY <span className="text-violet-500"> GAME </span>{" "}
         </h1>
-        <h1 className="hidden md:block truncate">{user?.displayName}</h1>
+        <h1 className="hidden md:flex items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full ring-2 bg-lime-300 bg-lime-300"></span>
+          <span className="truncate">{user?.displayName}</span>
+        </h1>
         <nav className="flex flex-row flex-1 justify-center gap-1 mx-2 md:mx-0 md:mt-10 md:flex-col md:justify-start">
           {links.map((link) => (
             <NavLink

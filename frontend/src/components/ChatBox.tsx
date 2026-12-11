@@ -7,9 +7,7 @@ import { useRef } from "react";
 type Props = {
   roomId: string | undefined;
   meId: number;
-  // optional: shows the "N ONLINE" pill when given
   onlineCount?: number;
-  // optional: on xl, fill the parent's height instead of a fixed 75vh
   stretch?: boolean;
 }
 
@@ -25,10 +23,12 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
 
   useEffect(() => {
     function onMessageReceived(payload: Message) {
+      if (payload.roomId !== roomId) return;
       setMessages((prev) => [...prev, payload]);
     }
 
     function onHistoryReceived(payload: ChatHistory) {
+      if (payload.roomId !== roomId) return;
       setMessages(payload.messages);
     }
 
@@ -112,6 +112,7 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
         <input
           value={cont}
           onChange={(e) => setCont(e.target.value)}
+          maxLength={300}
           placeholder="Message squad..."
           className="h-11 min-w-0 flex-1 rounded-lg border border-violet-500/40 bg-slate-950 px-3 text-sm focus:border-lime-300 focus:outline-none"
         />

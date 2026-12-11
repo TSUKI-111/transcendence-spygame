@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, Navigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SubmitEvent } from "react";
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   const [pass2, setPass2] = useState("");
   const [error, setError] = useState("");
   const [avatarId, setAvatarId] = useState(1);
+  const { user, loading } = useAuth();
 
   const navigate = useNavigate();
 
@@ -59,11 +61,14 @@ export default function RegisterPage() {
     }
   }
 
+  
+  if (loading) return <div>Loading...</div>;
+  if (user) return <Navigate to="/play" replace />;
+
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
-      {/* left side panel — large screens only */}
       <div
-        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-center bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
+        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-top bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
         style={{ backgroundImage: `url(${regimg})` }}
       >
         <h1 className="text-4xl">
@@ -79,7 +84,6 @@ export default function RegisterPage() {
         </div>
       </div>
 
-      {/* register form */}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
         <h1 className="mb-6 text-3xl lg:hidden">
           SPY <span className="text-violet-500">GAME</span>
