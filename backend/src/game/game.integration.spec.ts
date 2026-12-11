@@ -72,7 +72,7 @@ describe.skipIf(!databaseUrl)(
         const user = await prisma.user.create({
           data: {
             username: `it_${tag}_${i}`,
-            displayName: `Test Player ${i}`,
+            displayName: `Player_${tag.slice(0, 10)}_${i}`,
             email: `it_${tag}_${i}@example.test`,
             passwordHash: 'integration-test-only',
           },
@@ -568,6 +568,10 @@ it('rejects a vote when another transaction changes the phase', async () => {
     users[0].id,
     users[1].id,
   );
+
+  // Give the concurrent voting transaction time to attempt
+  // to acquire the game lock before the phase changes.
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
 
   // Let transaction A commit the phase change.
   releaseLock();
