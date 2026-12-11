@@ -1071,6 +1071,109 @@ describe('GameService', () => {
     expect(txMock.gameRound.update).toHaveBeenCalledTimes(1);
   });
 
+  it('gives discussion its full duration after a delayed transition', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    // The backend processes the transition 3 minutes late.
+    const nowMs = dbDeadline.getTime() + 180_000;
+    const expectedDeadline = new Date(nowMs + 120_000);
+
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      roomId,
+      currentRoundNumber: 1,
+      phase: 'CLUE_SUBMISSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    prismaMock.game.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    const changed = await service.advancePhaseIfExpired(
+      gameId,
+      nowMs,
+    );
+
+    expect(changed).toBe(true);
+
+    expect(prismaMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'CLUE_SUBMISSION',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'DISCUSSION',
+        phaseEndsAt: expectedDeadline,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'DISCUSSION',
+        roundNumber: 1,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
+  it('gives voting its full duration after a delayed transition', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    const nowMs = dbDeadline.getTime() + 180_000;
+    const expectedDeadline = new Date(nowMs + 30_000);
+
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      roomId,
+      currentRoundNumber: 1,
+      phase: 'DISCUSSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    prismaMock.game.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    const changed = await service.advancePhaseIfExpired(
+      gameId,
+      nowMs,
+    );
+
+    expect(changed).toBe(true);
+
+    expect(prismaMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'DISCUSSION',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'VOTING',
+        phaseEndsAt: expectedDeadline,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'VOTING',
+        roundNumber: 1,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
   // ==========================================
   // 5. PRIVATE VOTING
 
@@ -1762,6 +1865,57 @@ describe('GameService', () => {
       .not.toHaveBeenCalled();
   });
 
+  it('allows an already connected player to retrieve state after the voting deadline', async () => {
+    const gameId = randomUUID();
+
+    mockConnectionDatabase('CONNECTED', 'VOTING');
+
+    const privateState = {
+      gameId,
+      role: 'DETECTIVE',
+      secretWord: 'Ocean',
+    } as Awaited<ReturnType<GameService['getPlayerState']>>;
+
+    const stateSpy = vi.spyOn(service, 'getPlayerState')
+      .mockResolvedValueOnce(privateState);
+
+    const result = await service.reconnectPlayer(
+      gameId,
+      1,
+      dbDeadline.getTime() + 1000,
+    );
+
+    expect(result).toEqual(privateState);
+    expect(stateSpy).toHaveBeenCalledWith(gameId, 1);
+
+    expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
+  it('rejects a departed player even when the connection status is unchanged', async () => {
+    const gameId = randomUUID();
+
+    mockConnectionDatabase('CONNECTED', 'VOTING');
+
+    txMock.gamePlayer.findUnique.mockReset();
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 77,
+      participationStatus: 'DEPARTED',
+      connectionStatus: 'CONNECTED',
+    });
+
+    await expect(
+      service.reconnectPlayer(
+        gameId,
+        1,
+        dbDeadline.getTime() + 1000,
+      ),
+    ).rejects.toThrow('PLAYER_NOT_ACTIVE');
+
+    expect(txMock.gamePlayer.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
   it('allows disconnection after the voting deadline', async () => {
     const gameId = randomUUID();
     const roomId = mockConnectionDatabase('CONNECTED', 'VOTING');
@@ -2045,6 +2199,70 @@ function mockLeaveDatabase(
 // ==========================================
 // 8. INTENTIONAL LEAVING
 // ==========================================
+it('retries leaveGame after a transaction conflict', async () => {
+  const { gameId, roomId } = mockLeaveDatabase();
+
+  prismaMock.$transaction.mockRejectedValueOnce({
+    code: 'P2034',
+  });
+
+  const result = await service.leaveGame(
+    gameId,
+    1,
+    dbDeadline.getTime(),
+  );
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+  expect(result.changed).toBe(true);
+  expect(result.finalResult?.reason).toBe('SPY_DEPARTED');
+
+  expect(eventsMock.publish).toHaveBeenCalledTimes(2);
+
+  expect(eventsMock.publish).toHaveBeenNthCalledWith(1, {
+    name: 'game.player_updated',
+    roomId,
+    payload: {
+      gameId,
+      userId: 1,
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(eventsMock.publish).toHaveBeenNthCalledWith(2, {
+    name: 'game.ended',
+    roomId,
+    payload: result.finalResult,
+  });
+});
+
+it('does not retry leaveGame for non-retryable errors', async () => {
+  const gameId = randomUUID();
+  const error = new Error('GAME_NOT_FOUND');
+
+  prismaMock.$transaction.mockRejectedValueOnce(error);
+
+  await expect(
+    service.leaveGame(gameId, 1, dbDeadline.getTime()),
+  ).rejects.toThrow('GAME_NOT_FOUND');
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('rejects leaveGame after exhausting transaction retries', async () => {
+  const gameId = randomUUID();
+  const error = { code: 'P2034' };
+
+  prismaMock.$transaction.mockRejectedValue(error);
+
+  await expect(
+    service.leaveGame(gameId, 1, dbDeadline.getTime()),
+  ).rejects.toEqual(error);
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
 it('terminates immediately when the Spy leaves', async () => {
   const { gameId, roomId } = mockLeaveDatabase();
   const result = await service.leaveGame(
@@ -2304,4 +2522,221 @@ it('retries round resolution without publishing duplicate events', async () => {
     },
   );
 });
+
+// ==========================================
+// 9. RESTART RECOVERY
+// ==========================================
+
+it.each([
+  'CLUE_SUBMISSION',
+  'DISCUSSION',
+  'VOTING',
+])('extends an expired %s deadline during recovery', async (phase) => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() + 60_000;
+  const expectedDeadline = new Date(recoveryTimeMs + 30_000);
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase,
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(txMock.game.updateMany).toHaveBeenCalledTimes(1);
+
+  expect(txMock.game.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: gameId,
+      phase,
+      phaseEndsAt: dbDeadline,
+    },
+    data: {
+      phaseEndsAt: expectedDeadline,
+    },
+  });
+
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('extends a deadline when less than 30 seconds remain', async () => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() - 10_000;
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(txMock.game.updateMany).toHaveBeenCalledWith({
+    where: {
+      id: gameId,
+      phase: 'VOTING',
+      phaseEndsAt: dbDeadline,
+    },
+    data: {
+      phaseEndsAt: new Date(recoveryTimeMs + 30_000),
+    },
+  });
+});
+
+it.each([30_000, 60_000])(
+  'preserves the original deadline when %i milliseconds remain',
+  async (remainingMs) => {
+    const gameId = randomUUID();
+    const recoveryTimeMs = dbDeadline.getTime() - remainingMs;
+
+    txMock.game.findUnique.mockResolvedValueOnce({
+      phase: 'DISCUSSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    await service.extendDeadlineForRecovery(
+      gameId,
+      recoveryTimeMs,
+    );
+
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['FINISHED', 'TERMINATED'])(
+  'does not modify a %s game during recovery',
+  async (phase) => {
+    const gameId = randomUUID();
+
+    txMock.game.findUnique.mockResolvedValueOnce({
+      phase,
+      phaseEndsAt: null,
+    });
+
+    await service.extendDeadlineForRecovery(
+      gameId,
+      dbDeadline.getTime(),
+    );
+
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  },
+);
+
+it('rejects recovery when the game does not exist', async () => {
+  txMock.game.findUnique.mockResolvedValueOnce(null);
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('GAME_NOT_FOUND');
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    phase: 'VOTING',
+    phaseEndsAt: null,
+  },
+  {
+    phase: 'ROLE_ASSIGNMENT',
+    phaseEndsAt: dbDeadline,
+  },
+])('rejects recovery for an invalid game state: %j', async (game) => {
+  txMock.game.findUnique.mockResolvedValueOnce(game);
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('INVALID_GAME_STATE');
+
+  expect(txMock.game.updateMany).not.toHaveBeenCalled();
+});
+
+it('rejects invalid recovery requests', async () => {
+  await expect(
+    service.extendDeadlineForRecovery(
+      '',
+      dbDeadline.getTime(),
+    ),
+  ).rejects.toThrow('INVALID_RECOVERY_REQUEST');
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      randomUUID(),
+      NaN,
+    ),
+  ).rejects.toThrow('INVALID_RECOVERY_REQUEST');
+
+  expect(prismaMock.$transaction).not.toHaveBeenCalled();
+});
+
+it('retries deadline recovery after a transaction conflict', async () => {
+  const gameId = randomUUID();
+  const recoveryTimeMs = dbDeadline.getTime() + 60_000;
+
+  prismaMock.$transaction.mockRejectedValueOnce({
+    code: 'P2034',
+  });
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 1,
+  });
+
+  await service.extendDeadlineForRecovery(
+    gameId,
+    recoveryTimeMs,
+  );
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+  expect(txMock.game.updateMany).toHaveBeenCalledTimes(1);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('rejects recovery when the deadline update fails', async () => {
+  const gameId = randomUUID();
+
+  txMock.game.findUnique.mockResolvedValueOnce({
+    phase: 'VOTING',
+    phaseEndsAt: dbDeadline,
+  });
+
+  txMock.game.updateMany.mockResolvedValueOnce({
+    count: 0,
+  });
+
+  await expect(
+    service.extendDeadlineForRecovery(
+      gameId,
+      dbDeadline.getTime() + 60_000,
+    ),
+  ).rejects.toThrow('RECOVERY_STATE_CHANGED');
+
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
 });
