@@ -153,7 +153,6 @@ describe('GameService', () => {
     txMock.gamePlayer.updateMany.mockResolvedValueOnce({
       count: 0,
     });
-    txMock.gamePlayer.count.mockResolvedValue(1);
     txMock.gamePlayer.update.mockResolvedValueOnce({});
     txMock.gameRound.update.mockResolvedValueOnce({});
     txMock.gameRound.create.mockResolvedValueOnce({});
@@ -210,6 +209,7 @@ describe('GameService', () => {
     eventsMock.publish.mockReset();
 
     // 3. Configure default responses AFTER resets.
+    txMock.gamePlayer.count.mockResolvedValue(1);
     prismaMock.game.findUnique.mockResolvedValue(null);
     prismaMock.game.create.mockResolvedValue({});
     eventsMock.publish.mockResolvedValue(undefined);
@@ -1388,6 +1388,9 @@ describe('GameService', () => {
         dbDeadline.getTime() - 1000,
       )
     ).rejects.toThrow('VOTE_ALREADY_SUBMITTED');
+    expect(txMock.gamePlayer.count).not.toHaveBeenCalled();
+    expect(txMock.game.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
   });
 
   it('rejects voting outside the VOTING phase', async () => {
@@ -1529,6 +1532,241 @@ describe('GameService', () => {
       )
     ).rejects.toThrow('GAME_NOT_FOUND');
     expect(prismaMock.vote.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps voting open when active players are not ready', async () => {
+      const gameId = randomUUID();
+
+      mockVotingDatabase();
+
+      txMock.gamePlayer.count.mockResolvedValueOnce(1);
+
+      await service.submitVote(
+        gameId,
+        1,
+        2,
+        dbDeadline.getTime() - 10_000,
+      );
+
+      expect(txMock.gamePlayer.count).toHaveBeenCalledWith({
+        where: {
+          gameId,
+          participationStatus: 'ACTIVE',
+          OR: [
+            {
+              connectionStatus: 'DISCONNECTED',
+            },
+            {
+              votesCast: {
+                none: {
+                  roundId: 99,
+                },
+              },
+            },
+          ],
+        },
+      });
+
+      expect(txMock.game.updateMany).not.toHaveBeenCalled();
+      expect(txMock.gameRound.update).not.toHaveBeenCalled();
+      expect(txMock.vote.findMany).not.toHaveBeenCalled();
+      expect(eventsMock.publish).not.toHaveBeenCalled();
+    });
+
+    function mockEarlyVotingResolution(
+    voteTargets: number[],
+  ) {
+    // First game read: submitVote()
+    txMock.game.findUnique.mockResolvedValueOnce({
+      phase: 'VOTING',
+      currentRoundNumber: 1,
+      phaseEndsAt: dbDeadline,
+    });
+
+    // Final voter
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 13,
+      participationStatus: 'ACTIVE',
+      connectionStatus: 'CONNECTED',
+    });
+
+    // Voting target
+    txMock.gamePlayer.findUnique.mockResolvedValueOnce({
+      id: 11,
+      participationStatus: 'ACTIVE',
+    });
+
+    txMock.gameRound.findUnique.mockResolvedValueOnce({
+      id: 101,
+    });
+
+    txMock.vote.create.mockResolvedValueOnce({});
+
+    // All active players have voted and are connected
+    txMock.gamePlayer.count.mockResolvedValueOnce(0);
+
+    // Second game read and existing resolution mocks
+    return mockRoundResolution(voteTargets);
+  }
+
+  it('finishes the game early when the final vote eliminates the Spy', async () => {
+    const { gameId, roomId } =
+      mockEarlyVotingResolution([11, 12, 11]);
+
+    const nowMs = dbDeadline.getTime() - 10_000;
+
+    await service.submitVote(
+      gameId,
+      3,
+      1,
+      nowMs,
+    );
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+
+    expect(txMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'VOTING',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'FINISHED',
+        currentRoundNumber: 1,
+        phaseEndsAt: null,
+        winner: 'DETECTIVES',
+        terminationReason: null,
+        endedAt: new Date(nowMs),
+      },
+    });
+
+    expect(txMock.gamePlayer.update).toHaveBeenCalledWith({
+      where: {
+        id: 11,
+      },
+      data: {
+        participationStatus: 'ELIMINATED',
+      },
+    });
+
+    expect(txMock.gameRound.create).not.toHaveBeenCalled();
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(3);
+
+    expect(eventsMock.publish).toHaveBeenLastCalledWith({
+      name: 'game.ended',
+      roomId,
+      payload: {
+        gameId,
+        roomId,
+        status: 'FINISHED',
+        winner: 'DETECTIVES',
+        reason: null,
+        endedAt: new Date(nowMs).toISOString(),
+      },
+    });
+  });
+
+  it('starts the next round early when all votes result in a tie', async () => {
+    const { gameId, roomId } =
+      mockEarlyVotingResolution([12, 13, 11]);
+
+    const nowMs = dbDeadline.getTime() - 10_000;
+    const expectedDeadline = new Date(nowMs + 60_000);
+
+    await service.submitVote(
+      gameId,
+      3,
+      1,
+      nowMs,
+    );
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+
+    expect(txMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'VOTING',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'CLUE_SUBMISSION',
+        currentRoundNumber: 2,
+        phaseEndsAt: expectedDeadline,
+        winner: null,
+        terminationReason: null,
+        endedAt: null,
+      },
+    });
+
+    expect(txMock.gamePlayer.update).not.toHaveBeenCalled();
+
+    expect(txMock.gameRound.create).toHaveBeenCalledWith({
+      data: {
+        gameId,
+        number: 2,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(2);
+
+    expect(eventsMock.publish).toHaveBeenLastCalledWith({
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'CLUE_SUBMISSION',
+        roundNumber: 2,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
+  it('does not publish events when early round resolution fails', async () => {
+    const { gameId } =
+      mockEarlyVotingResolution([11, 12, 11]);
+
+    txMock.game.updateMany.mockReset();
+
+    txMock.game.updateMany.mockResolvedValueOnce({
+      count: 0,
+    });
+
+    await expect(
+      service.submitVote(
+        gameId,
+        3,
+        1,
+        dbDeadline.getTime() - 10_000,
+      ),
+    ).rejects.toThrow('ROUND_ALREADY_RESOLVED');
+
+    expect(txMock.gameRound.update).not.toHaveBeenCalled();
+    expect(txMock.gamePlayer.update).not.toHaveBeenCalled();
+    expect(eventsMock.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not report round creation errors as duplicate votes', async () => {
+    const { gameId } =
+      mockEarlyVotingResolution([12, 13, 11]);
+
+    const databaseError = {
+      code: 'P2002',
+    };
+
+    txMock.gameRound.create.mockReset();
+    txMock.gameRound.create.mockRejectedValueOnce(databaseError);
+
+    await expect(
+      service.submitVote(
+        gameId,
+        3,
+        1,
+        dbDeadline.getTime() - 10_000,
+      ),
+    ).rejects.toEqual(databaseError);
+
+    expect(eventsMock.publish).not.toHaveBeenCalled();
   });
 // ==========================================
 // 6. ROUND RESOLUTION AND VICTORY
