@@ -50,7 +50,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen bg-slate-950 text-white">
       <div
-        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-center bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
+        className="hidden flex-col justify-between bg-slate-950 bg-cover bg-top bg-no-repeat p-8 lg:flex lg:w-1/2 xl:p-12"
         style={{ backgroundImage: `url(${loginimg})` }}
       >
         <h1 className="text-4xl">
