@@ -1696,8 +1696,14 @@ describe('RoomsService', () => {
         return {};
       });
 
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
       const result = await roomsService.leaveRoom(roomId, playerId);
 
+      expect(gameDeletedSpy).toHaveBeenCalledWith({
+        name: 'game.deleted',
+        roomId,
+        payload: { gameId },
+      });
       expect(result).toEqual({ roomDeleted: true });
       expect(deletionOrder).toEqual([
         'vote',
@@ -1819,6 +1825,7 @@ describe('RoomsService', () => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
       roomPlayerCountMock.mockResolvedValue(0);
       queryRawMock.mockResolvedValue([{ id: roomId }]);
+      gameDeleteManyMock.mockResolvedValue({ count: 1 });
 
       roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
 
@@ -1831,9 +1838,14 @@ describe('RoomsService', () => {
       roomDeleteManyMock.mockResolvedValue({ count: 1 });
 
       const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
-
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
       await roomsService.onGameEnded(result);
 
+      expect(gameDeletedSpy).toHaveBeenCalledWith({
+        name: 'game.deleted',
+        roomId,
+        payload: { gameId },
+      });
       expect(roomUpdateManyMock).toHaveBeenCalledWith({
         where: {
           id: roomId,
@@ -1879,6 +1891,32 @@ describe('RoomsService', () => {
           status: 'FINISHED',
         },
       });
+    });
+    it('does not publish game.deleted when no Game was deleted', async () => {
+      roomUpdateManyMock.mockResolvedValue({ count: 1 });
+      roomPlayerCountMock.mockResolvedValue(0);
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+
+      txGameFindUniqueMock.mockResolvedValue({
+        id: gameId,
+        phase: 'FINISHED',
+        roomId,
+      });
+
+      roomDeleteManyMock.mockResolvedValue({ count: 1 });
+      gameDeleteManyMock.mockResolvedValue({ count: 0 });
+
+      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
+
+      await roomsService.onGameEnded(result);
+
+      expect(gameDeletedSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'game.deleted',
+        }),
+      );
     });
 
     it('preserves the terminal game while room players remain', async () => {
