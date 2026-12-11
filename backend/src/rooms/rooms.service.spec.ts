@@ -989,6 +989,17 @@ describe('RoomsService', () => {
           username: 'testuser',
           displayName: 'Test User',
           avatarId: 5,
+          avatarUrl: null,
+        },
+      });
+      expect(publishJoinedSpy).toHaveBeenCalledWith({
+        roomId,
+        player: {
+          id: userId,
+          username: 'testuser',
+          displayName: 'Test User',
+          avatarId: null,
+          avatarUrl: 'avatar.png',
         },
       });
 
@@ -1202,6 +1213,7 @@ describe('RoomsService', () => {
               id: true,
               displayName: true,
               avatarId: true,
+              avatarUrl: true,
             },
           },
           players: {
@@ -1211,6 +1223,7 @@ describe('RoomsService', () => {
                   id: true,
                   displayName: true,
                   avatarId: true,
+                  avatarUrl: true,
                 },
               },
             },
