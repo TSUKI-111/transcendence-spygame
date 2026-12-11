@@ -89,13 +89,16 @@ export function useGame(
             s.phase === "DISCUSSION" ||
             s.phase === "VOTING")
         ) {
-          setPhaseEvent({
+          const next = {
             roomId,
             gameId,
             phase: s.phase,
             roundNumber: s.roundNumber,
             phaseEndsAt: s.phaseEndsAt,
-          });
+          };
+          setPhaseEvent((prev) =>
+            prev && prev.phaseEndsAt > next.phaseEndsAt ? prev : next,
+          );
         }
       });
     }
@@ -114,7 +117,17 @@ export function useGame(
     }
 
     function onClueSubmitted(payload: ClueEvent) {
-      setClues((prev) => [...prev, payload]);
+      setClues((prev) => {
+        if (
+          prev.some(
+            (c) =>
+              c.userId === payload.userId &&
+              c.roundNumber === payload.roundNumber,
+          )
+        )
+          return prev;
+        return [...prev, payload];
+      });
     }
 
     function onPlayerUpdated(payload: PlayerUpdatedEvent) {
