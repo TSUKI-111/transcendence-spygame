@@ -2045,6 +2045,70 @@ function mockLeaveDatabase(
 // ==========================================
 // 8. INTENTIONAL LEAVING
 // ==========================================
+it('retries leaveGame after a transaction conflict', async () => {
+  const { gameId, roomId } = mockLeaveDatabase();
+
+  prismaMock.$transaction.mockRejectedValueOnce({
+    code: 'P2034',
+  });
+
+  const result = await service.leaveGame(
+    gameId,
+    1,
+    dbDeadline.getTime(),
+  );
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+  expect(result.changed).toBe(true);
+  expect(result.finalResult?.reason).toBe('SPY_DEPARTED');
+
+  expect(eventsMock.publish).toHaveBeenCalledTimes(2);
+
+  expect(eventsMock.publish).toHaveBeenNthCalledWith(1, {
+    name: 'game.player_updated',
+    roomId,
+    payload: {
+      gameId,
+      userId: 1,
+      participationStatus: 'DEPARTED',
+    },
+  });
+
+  expect(eventsMock.publish).toHaveBeenNthCalledWith(2, {
+    name: 'game.ended',
+    roomId,
+    payload: result.finalResult,
+  });
+});
+
+it('does not retry leaveGame for non-retryable errors', async () => {
+  const gameId = randomUUID();
+  const error = new Error('GAME_NOT_FOUND');
+
+  prismaMock.$transaction.mockRejectedValueOnce(error);
+
+  await expect(
+    service.leaveGame(gameId, 1, dbDeadline.getTime()),
+  ).rejects.toThrow('GAME_NOT_FOUND');
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
+it('rejects leaveGame after exhausting transaction retries', async () => {
+  const gameId = randomUUID();
+  const error = { code: 'P2034' };
+
+  prismaMock.$transaction.mockRejectedValue(error);
+
+  await expect(
+    service.leaveGame(gameId, 1, dbDeadline.getTime()),
+  ).rejects.toEqual(error);
+
+  expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
+  expect(eventsMock.publish).not.toHaveBeenCalled();
+});
+
 it('terminates immediately when the Spy leaves', async () => {
   const { gameId, roomId } = mockLeaveDatabase();
   const result = await service.leaveGame(
