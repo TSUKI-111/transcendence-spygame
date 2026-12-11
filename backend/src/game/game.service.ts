@@ -576,9 +576,52 @@ export class GameService
 					clue: cleanClue,
 				};
 
+				// Count active players who have not submitted a clue yet for the current round
+				const remainingPlayers = await tx.gamePlayer.count(
+				{
+					where:
+					{
+						gameId,
+						participationStatus: "ACTIVE",
+						clues:
+						{
+							none:
+							{
+								roundId: round.id,
+							},
+						},
+					},
+				});
+
+				let discussionDeadline: Date | null = null;
+
+				if (remainingPlayers === 0)
+				{
+					discussionDeadline = new Date((nowMs ?? Date.now()) + 90_000);
+
+					const updated = await tx.game.updateMany(
+					{
+							where: {
+								id: gameId,
+								phase: "CLUE_SUBMISSION",
+								currentRoundNumber: game.currentRoundNumber,
+								phaseEndsAt: game.phaseEndsAt
+							},
+							data: {
+								phase: "DISCUSSION",
+								phaseEndsAt: discussionDeadline,
+							},
+					});
+					if (updated.count !== 1)
+					{
+						throw new Error("GAME_STATE_CHANGED");
+					}
+				}
+
 				return {
 					roomId: game.roomId,
 					acceptedClue,
+					discussionDeadline
 				};
 			},
 			{
@@ -593,6 +636,24 @@ export class GameService
 				roomId: saved.roomId,
 				payload: saved.acceptedClue,
 			});
+
+			// Notify clients if the last clue started discussion
+			if (saved.discussionDeadline !== null)
+			{
+				await this.events.publish(
+				{
+					name: "game.phase_changed",
+					roomId: saved.roomId,
+					payload:
+					{
+						gameId,
+						phase: "DISCUSSION",
+						roundNumber: saved.acceptedClue.roundNumber,
+						phaseEndsAt: saved.discussionDeadline.toISOString(),
+					}
+				});
+			}
+
 			return saved.acceptedClue;
 		}
 		catch (error)
@@ -1599,7 +1660,7 @@ export class GameService
 		if (game.phase === "CLUE_SUBMISSION")
 		{
 			nextPhase = "DISCUSSION";
-			durationMs = 120_000;
+			durationMs = 90_000;
 		}
 		else if (game.phase === "DISCUSSION")
 		{
