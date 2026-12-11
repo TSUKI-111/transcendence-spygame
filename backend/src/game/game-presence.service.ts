@@ -73,6 +73,16 @@ export class GamePresenceService{
     // Remember that this game has ended.
     this.terminalGames.add(gameId);
 
+    // Terminal protection supersedes per-player departure protection.
+    // Remove only departed-player entries belonging to this game.
+    for (const key of this.departedPlayers) {
+        const [departedGameId] = JSON.parse(key) as [string, number];
+
+        if (departedGameId === gameId) {
+            this.departedPlayers.delete(key);
+        }
+    }
+
     const players = this.gameSockets.get(gameId);
 
     if (!players) {
