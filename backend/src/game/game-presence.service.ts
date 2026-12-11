@@ -100,6 +100,19 @@ export class GamePresenceService{
     this.gameSockets.delete(gameId);
     }
 
+
+    releaseDeletedGame(gameId: string): void {
+        // Called only after permanent database deletion,
+        // once all tracked operations for this game have finished.
+
+        // Release the terminal-game protection.
+        this.terminalGames.delete(gameId);
+
+        // Departed-player records are already cleared by clearGame().
+        // No socket bindings should remain for this deleted game.
+    }
+
+
     clearPlayer(gameId: string, userId: number): void {
     this.departedPlayers.add(JSON.stringify([gameId, userId]));
     const players = this.gameSockets.get(gameId);
