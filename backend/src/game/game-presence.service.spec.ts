@@ -127,4 +127,34 @@ describe('GamePresenceService', () => {
     presence.clearPlayer('game-1', 42),
   ).not.toThrow();
 });
+
+it('releases departed-player records when a game ends', () => {
+  const presence = new GamePresenceService();
+
+  presence.clearPlayer('game-1', 42);
+  presence.clearPlayer('game-1', 55);
+  presence.clearPlayer('game-2', 77);
+
+  presence.clearGame('game-1');
+
+  const departedPlayers = (
+    presence as unknown as {
+      departedPlayers: Set<string>;
+    }
+  ).departedPlayers;
+
+  expect(departedPlayers.has(JSON.stringify(['game-1', 42])))
+    .toBe(false);
+
+  expect(departedPlayers.has(JSON.stringify(['game-1', 55])))
+    .toBe(false);
+
+  expect(departedPlayers.has(JSON.stringify(['game-2', 77])))
+    .toBe(true);
+
+  // Terminal protection must remain active.
+  expect(() =>
+    presence.bindSocket('game-1', 42, 'late-socket'),
+  ).toThrow('GAME_NOT_ACTIVE');
+});
 });
