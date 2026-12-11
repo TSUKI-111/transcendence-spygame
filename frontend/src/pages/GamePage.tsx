@@ -41,7 +41,7 @@ export default function GamePage() {
     loadError,
     submitClue,
     submitVote,
-  } = useGame(roomId, gameId, location.state?.phaseEvent ?? null);
+  } = useGame(roomId, gameId, null);
 
   const [room, setRoom] = useState<Room | null>(null);
 
