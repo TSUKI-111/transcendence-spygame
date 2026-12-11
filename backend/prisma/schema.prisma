@@ -24,6 +24,7 @@ model User {
   email        String   @unique
   passwordHash String
   avatarId     Int?
+  avatarUrl    String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

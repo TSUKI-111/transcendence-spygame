@@ -10,6 +10,9 @@ import {
   Res,
   UnauthorizedException,
   UseGuards,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthService } from './auth.service.js';
@@ -17,17 +20,29 @@ import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { SessionAuthGuard } from './guards/session-auth.guard.js';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_AVATAR_SIZE } from '../avatars/avatar-storage.service.js';
 import type { RequestWithUser } from './types/request-with-user.type.js';
+
+type UploadedAvatar = {
+  buffer: Buffer;
+};
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  @UseInterceptors(
+    FileInterceptor('avatar', {
+      limits: {
+        fileSize: MAX_AVATAR_SIZE,
+      },
+    }),
+  )
+  register(@Body() dto: RegisterDto, @UploadedFile() file?: UploadedAvatar) {
+    return this.authService.register(dto, file?.buffer);
   }
-
 
   @Post('login')
   @HttpCode(200)
@@ -64,15 +79,23 @@ export class AuthController {
   @Put('me')
   @UseGuards(SessionAuthGuard)
   @Header('Cache-Control', 'no-store')
+  @UseInterceptors(
+    FileInterceptor('avatar', {
+      limits: {
+        fileSize: MAX_AVATAR_SIZE,
+      },
+    }),
+  )
   updateProfile(
     @Req() req: RequestWithUser,
     @Body() dto: UpdateProfileDto,
+    @UploadedFile() file?: UploadedAvatar,
   ) {
     if (!req.user) {
       throw new UnauthorizedException('Authentication required');
     }
 
-    return this.authService.updateProfile(req.user.id, dto);
+    return this.authService.updateProfile(req.user.id, dto, file?.buffer);
   }
 
   @Post('logout')
