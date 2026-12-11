@@ -1498,6 +1498,402 @@ it.each([
     expect(presence.unbindSocket(socket.id)).toBeNull();
   },
 );
+it('reconciles eligible players in non-terminal games after restart', async () => {
+  // Simulate a freshly restarted backend.
+  const presence = new GamePresenceService();
+
+  const prisma = {
+    game: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'game-1' },
+        { id: 'game-2' },
+      ]),
+    },
+  };
+
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockImplementation(async (gameId: string) =>
+        gameId === 'game-1' ? [42, 55] : [77],
+      ),
+    markDisconnected: vi.fn().mockResolvedValue(undefined),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    prisma as unknown as PrismaService,
+    new GameEventsService(),
+  );
+
+  await lifecycle.reconcileActiveGamesOnStartup();
+
+  expect(prisma.game.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        phase: {
+          notIn: ['FINISHED', 'TERMINATED'],
+        },
+      },
+    }),
+  );
+
+  expect(gameService.markDisconnected).toHaveBeenCalledTimes(3);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 42);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 55);
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-2', 77);
+});
+
+it('propagates startup reconciliation failures', async () => {
+  const presence = new GamePresenceService();
+
+  const prisma = {
+    game: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'game-1' },
+      ]),
+    },
+  };
+
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockResolvedValue([42]),
+    markDisconnected: vi.fn()
+      .mockRejectedValue(new Error('DATABASE_UNAVAILABLE')),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    prisma as unknown as PrismaService,
+    new GameEventsService(),
+  );
+
+  await expect(
+    lifecycle.reconcileActiveGamesOnStartup(),
+  ).rejects.toThrow('GAME_PRESENCE_RECONCILIATION_FAILED');
+
+  expect(gameService.markDisconnected)
+    .toHaveBeenCalledWith('game-1', 42);
+});
+
+
+  it('releases terminal protection after permanent game deletion', async () => {
+    const presence = new GamePresenceService();
+    const events = new GameEventsService();
+
+    const lifecycle = new GamePresenceLifecycleService(
+      {} as GameService,
+      presence,
+      {} as PrismaService,
+      events,
+    );
+
+    lifecycle.onModuleInit();
+
+    presence.bindSocket('game-1', 42, 'socket-A');
+
+    await events.publish({
+      name: 'game.ended',
+      roomId: 'room-1',
+      payload: {
+        gameId: 'game-1',
+      } as never,
+    });
+
+    // The game has ended, but remains protected.
+    expect(() =>
+      presence.bindSocket('game-1', 42, 'socket-B'),
+    ).toThrow('GAME_NOT_ACTIVE');
+
+    await events.publish({
+      name: 'game.deleted',
+      roomId: 'room-1',
+      payload: { gameId: 'game-1' },
+    });
+
+    const terminalGames = (
+      presence as unknown as {
+        terminalGames: Set<string>;
+      }
+    ).terminalGames;
+
+    expect(terminalGames.has('game-1')).toBe(false);
+    expect(presence.isBound('socket-A', 'game-1', 42)).toBe(false);
+
+    lifecycle.onModuleDestroy();
+  });
+
+it('keeps terminal protection until pending authorization finishes', async () => {
+  const presence = new GamePresenceService();
+  const events = new GameEventsService();
+
+  let finishAuthorization!: () => void;
+
+  const authorizationPending = new Promise<void>((resolve) => {
+    finishAuthorization = resolve;
+  });
+
+  const gameService = {
+    getPlayerState: vi.fn().mockImplementation(async () => {
+      await authorizationPending;
+
+      // Simulate an authorization result read before deletion.
+      return {
+        gameId: 'game-1',
+        phase: 'DISCUSSION',
+      };
+    }),
+    reconnectPlayer: vi.fn(),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    {} as PrismaService,
+    events,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+  } as Socket;
+
+  // Alice starts reconnecting before the game is deleted.
+  const reconnectPromise = lifecycle.reconnect(
+    socket,
+    'game-1',
+    42,
+  );
+
+  await events.publish({
+    name: 'game.deleted',
+    roomId: 'room-1',
+    payload: { gameId: 'game-1' },
+  });
+
+  const terminalGames = (
+    presence as unknown as {
+      terminalGames: Set<string>;
+    }
+  ).terminalGames;
+
+  // The old operation is still pending, so protection remains.
+  expect(terminalGames.has('game-1')).toBe(true);
+
+  // Authorization finishes after deletion.
+  finishAuthorization();
+
+  await expect(reconnectPromise).rejects.toThrow(
+    'GAME_NOT_ACTIVE',
+  );
+
+  // Cleanup happens once the last tracked operation finishes.
+  expect(terminalGames.has('game-1')).toBe(false);
+
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(false);
+
+  expect(gameService.reconnectPlayer).not.toHaveBeenCalled();
+
+  lifecycle.onModuleDestroy();
+});
+
+it('prevents game-start binding after permanent deletion', async () => {
+  const presence = new GamePresenceService();
+  const events = new GameEventsService();
+
+  let finishAuthorization!: () => void;
+
+  const pendingAuthorization = new Promise<void>((resolve) => {
+    finishAuthorization = resolve;
+  });
+
+  const gameService = {
+    canReceiveGameEvents: vi.fn().mockImplementation(async () => {
+      await pendingAuthorization;
+      return true;
+    }),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    {} as PrismaService,
+    events,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+    rooms: new Set(['room-1']),
+  } as unknown as Socket;
+
+  const binding = lifecycle.bindStartedGameSocket(
+    socket,
+    'room-1',
+    'game-1',
+    42,
+  );
+
+  await events.publish({
+    name: 'game.deleted',
+    roomId: 'room-1',
+    payload: { gameId: 'game-1' },
+  });
+
+  // The game must remain protected during authorization.
+  finishAuthorization();
+
+  await expect(binding).rejects.toThrow('GAME_NOT_ACTIVE');
+
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(false);
+
+  const terminalGames = (
+    presence as unknown as {
+      terminalGames: Set<string>;
+    }
+  ).terminalGames;
+
+  // Memory is released after the pending operation completes.
+  expect(terminalGames.has('game-1')).toBe(false);
+
+  lifecycle.onModuleDestroy();
+});
+
+it('prevents game-start binding after permanent deletion', async () => {
+  const presence = new GamePresenceService();
+  const events = new GameEventsService();
+
+  let finishAuthorization!: () => void;
+
+  const pendingAuthorization = new Promise<void>((resolve) => {
+    finishAuthorization = resolve;
+  });
+
+  const gameService = {
+    canReceiveGameEvents: vi.fn().mockImplementation(async () => {
+      await pendingAuthorization;
+      return true;
+    }),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    presence,
+    {} as PrismaService,
+    events,
+  );
+
+  lifecycle.onModuleInit();
+
+  const socket = {
+    id: 'alice-socket',
+    connected: true,
+    rooms: new Set(['room-1']),
+  } as unknown as Socket;
+
+  const binding = lifecycle.bindStartedGameSocket(
+    socket,
+    'room-1',
+    'game-1',
+    42,
+  );
+
+  await events.publish({
+    name: 'game.deleted',
+    roomId: 'room-1',
+    payload: { gameId: 'game-1' },
+  });
+
+  // The game must remain protected during authorization.
+  finishAuthorization();
+
+  await expect(binding).rejects.toThrow('GAME_NOT_ACTIVE');
+
+  expect(
+    presence.isBound('alice-socket', 'game-1', 42),
+  ).toBe(false);
+
+  const terminalGames = (
+    presence as unknown as {
+      terminalGames: Set<string>;
+    }
+  ).terminalGames;
+
+  // Memory is released after the pending operation completes.
+  expect(terminalGames.has('game-1')).toBe(false);
+
+  lifecycle.onModuleDestroy();
+});
+
+
+it('does not retain terminal state when game.deleted is published during game.ended', async () => {
+  const presence = new GamePresenceService();
+  const events = new GameEventsService();
+  const prisma = {game: {findUnique: vi.fn().mockResolvedValue(null)}
+};
+
+  // Simulate RoomsService registering its listener first.
+  events.subscribe(async (event) => {
+    if (event.name === 'game.ended') {
+      // The room was empty, so M4 permanently deleted the game.
+      await events.publish({
+        name: 'game.deleted',
+        roomId: 'room-1',
+        payload: { gameId: 'game-1' },
+      });
+    }
+  });
+
+
+  const lifecycle = new GamePresenceLifecycleService(
+    {} as GameService,
+    presence,
+    prisma as unknown as PrismaService,
+    events,
+  );
+
+  // M5 registers its listener after RoomsService.
+  lifecycle.onModuleInit();
+
+  await events.publish({
+    name: 'game.ended',
+    roomId: 'room-1',
+    payload: {
+      gameId: 'game-1',
+      roomId: 'room-1',
+      status: 'TERMINATED',
+      winner: null,
+      reason: 'INSUFFICIENT_PLAYERS',
+      endedAt: new Date().toISOString(),
+    },
+  });
+
+  const terminalGames = (
+    presence as unknown as {
+      terminalGames: Set<string>;
+    }
+  ).terminalGames;
+
+  // Permanent deletion must not leave stale memory behind.
+  expect(terminalGames.has('game-1')).toBe(false);
+
+  lifecycle.onModuleDestroy();
+});
 
 
 });
