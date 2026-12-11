@@ -73,6 +73,16 @@ export class GamePresenceService{
     // Remember that this game has ended.
     this.terminalGames.add(gameId);
 
+    // Terminal protection supersedes per-player departure protection.
+    // Remove only departed-player entries belonging to this game.
+    for (const key of this.departedPlayers) {
+        const [departedGameId] = JSON.parse(key) as [string, number];
+
+        if (departedGameId === gameId) {
+            this.departedPlayers.delete(key);
+        }
+    }
+
     const players = this.gameSockets.get(gameId);
 
     if (!players) {
@@ -89,6 +99,19 @@ export class GamePresenceService{
     // Remove the entire game from the presence map.
     this.gameSockets.delete(gameId);
     }
+
+
+    releaseDeletedGame(gameId: string): void {
+        // Called only after permanent database deletion,
+        // once all tracked operations for this game have finished.
+
+        // Release the terminal-game protection.
+        this.terminalGames.delete(gameId);
+
+        // Departed-player records are already cleared by clearGame().
+        // No socket bindings should remain for this deleted game.
+    }
+
 
     clearPlayer(gameId: string, userId: number): void {
     this.departedPlayers.add(JSON.stringify([gameId, userId]));

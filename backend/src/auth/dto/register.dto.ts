@@ -20,9 +20,7 @@ export class RegisterDto {
   username!: string;
 
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
-      ? value.normalize('NFC').trim()
-      : value,
+    typeof value === 'string' ? value.normalize('NFC').trim() : value,
   )
   @IsString()
   @Length(3, 20, {

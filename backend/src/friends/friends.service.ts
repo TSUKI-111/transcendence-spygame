@@ -14,6 +14,7 @@ const PUBLIC_USER_SELECT = {
   username: true,
   displayName: true,
   avatarId: true,
+  avatarUrl: true,
 } satisfies Prisma.UserSelect;
 
 const REQUEST_SELECT = {

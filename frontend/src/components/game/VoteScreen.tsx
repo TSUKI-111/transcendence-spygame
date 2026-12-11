@@ -96,7 +96,7 @@ export default function VoteScreen({
                   : "border-violet-500/40 hover:border-violet-400"
               } ${player.out ? "opacity-40" : ""}`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <p className="truncate text-sm font-semibold">
                   {player.displayName}
                   {player.id === meId && " (you)"}
