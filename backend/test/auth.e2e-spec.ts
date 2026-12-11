@@ -7,14 +7,7 @@ import { APP_GUARD } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
@@ -44,9 +37,9 @@ describe('Authentication — complete flow', () => {
       !connectionString ||
       new URL(connectionString).pathname !== `/${TEST_DATABASE}`
     ) {
-        throw new Error(
+      throw new Error(
         'Tests refused: DATABASE_URL must target transcendence_test',
-        );
+      );
     }
 
     vi.stubEnv('APP_ORIGIN', ORIGIN);
@@ -116,9 +109,7 @@ describe('Authentication — complete flow', () => {
     const server = app.getHttpServer();
 
     // 1. Une requête anonyme ne peut pas lire le profil.
-    await request(server)
-      .get('/auth/me')
-      .expect(401);
+    await request(server).get('/auth/me').expect(401);
 
     // 2. Inscription : seul le profil public est retourné.
     const registration = await request(server)
@@ -243,7 +234,6 @@ describe('Authentication — complete flow', () => {
     expect(remainingSessions).toBe(0);
   }, 30_000);
 
-
   it('a user can modify only their own profile', async () => {
     if (!app || !databaseVerified) {
       throw new Error('Test application or database is not initialized');
@@ -268,9 +258,10 @@ describe('Authentication — complete flow', () => {
       avatarId: 8,
     };
 
-    async function loginAccount(
-      credentials: { email: string; password: string },
-    ): Promise<string> {
+    async function loginAccount(credentials: {
+      email: string;
+      password: string;
+    }): Promise<string> {
       const response = await request(server)
         .post('/auth/login')
         .set('Origin', ORIGIN)
@@ -411,7 +402,7 @@ describe('Authentication — complete flow', () => {
     }
   }, 30_000);
 
-    it('strictly validates predefined avatars during registration', async () => {
+  it('strictly validates predefined avatars during registration', async () => {
     if (!app || !databaseVerified) {
       throw new Error('Test application or database is not initialized');
     }
@@ -462,7 +453,13 @@ describe('Authentication — complete flow', () => {
             email: `avatar_${testSuffix}_${index}@example.com`,
             avatarId,
           })
-          .expect(400);
+          .expect((response) => {
+            if (response.status !== 400) {
+              throw new Error(
+                `avatarId=${JSON.stringify(avatarId)} returned ${response.status}: ${JSON.stringify(response.body)}`,
+              );
+            }
+          });
       }
     } finally {
       await prisma.user.deleteMany({
@@ -549,7 +546,7 @@ describe('Authentication — complete flow', () => {
       );
 
       if (!sessionHeader) {
-      throw new Error('Session cookie is missing');
+        throw new Error('Session cookie is missing');
       }
 
       const sessionCookie = sessionHeader.split(';')[0]!;
@@ -632,7 +629,7 @@ describe('Authentication — complete flow', () => {
     }
   }, 30_000);
 
-    it('normalizes displayName and enforces case-insensitive uniqueness', async () => {
+  it('normalizes displayName and enforces case-insensitive uniqueness', async () => {
     if (!app || !databaseVerified) {
       throw new Error('Test application or database is not initialized');
     }
@@ -693,10 +690,7 @@ describe('Authentication — complete flow', () => {
         .expect(201);
 
       // Même nom exact puis variante de casse et d'encodage Unicode.
-      for (const displayName of [
-        nameA,
-        `  e\u0301RIC${testSuffix}  `,
-      ]) {
+      for (const displayName of [nameA, `  e\u0301RIC${testSuffix}  `]) {
         await request(server)
           .post('/auth/register')
           .set('Origin', ORIGIN)
@@ -731,7 +725,7 @@ describe('Authentication — complete flow', () => {
       );
 
       if (!sessionHeader) {
-      throw new Error('Session cookie is missing');
+        throw new Error('Session cookie is missing');
       }
 
       const sessionCookie = sessionHeader.split(';')[0]!;
@@ -793,5 +787,4 @@ describe('Authentication — complete flow', () => {
       });
     }
   }, 30_000);
-
 });
