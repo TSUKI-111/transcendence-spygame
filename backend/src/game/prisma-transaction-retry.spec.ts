@@ -82,4 +82,68 @@ it('retries a raw SQL serialization failure', async () => {
   expect(operation).toHaveBeenCalledTimes(2);
 });
 
+it('retries a serialization failure from the PostgreSQL adapter', async () => {
+    const operation = vi.fn()
+        .mockRejectedValueOnce({
+            code: 'P2010',
+            meta: {
+                driverAdapterError: {
+                    cause: {
+                        originalCode: '40001',
+                        kind: 'TransactionWriteConflict',
+                    },
+                },
+            },
+        })
+        .mockResolvedValueOnce('SUCCESS');
+
+    const result = await retryOnTransactionConflict(operation);
+
+    expect(result).toBe('SUCCESS');
+    expect(operation).toHaveBeenCalledTimes(2);
+});
+
+it('retries a deadlock from the PostgreSQL adapter', async () => {
+    const operation = vi.fn()
+        .mockRejectedValueOnce({
+            code: 'P2010',
+            meta: {
+                driverAdapterError: {
+                    cause: {
+                        originalCode: '40P01',
+                        kind: 'TransactionWriteConflict',
+                    },
+                },
+            },
+        })
+        .mockResolvedValueOnce('SUCCESS');
+
+    const result = await retryOnTransactionConflict(operation);
+
+    expect(result).toBe('SUCCESS');
+    expect(operation).toHaveBeenCalledTimes(2);
+});
+
+it('does not retry unrelated PostgreSQL adapter errors', async () => {
+    const error = {
+        code: 'P2010',
+        meta: {
+            driverAdapterError: {
+                cause: {
+                    originalCode: '23505',
+                    kind: 'UniqueConstraintViolation',
+                },
+            },
+        },
+    };
+
+    const operation = vi.fn().mockRejectedValue(error);
+
+    await expect(
+        retryOnTransactionConflict(operation)
+    ).rejects.toBe(error);
+
+    expect(operation).toHaveBeenCalledTimes(1);
+});
+
 });
