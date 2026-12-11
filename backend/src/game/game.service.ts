@@ -1531,7 +1531,7 @@ export class GameService
 			return false;
 		}
 
-		const nextDeadline = new Date(deadlineMs + durationMs);
+		const nextDeadline = new Date(Math.max(deadlineMs, nowMs) + durationMs);
 
 		const updated = await this.prisma.game.updateMany(
 		{

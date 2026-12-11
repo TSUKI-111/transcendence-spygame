@@ -1071,6 +1071,109 @@ describe('GameService', () => {
     expect(txMock.gameRound.update).toHaveBeenCalledTimes(1);
   });
 
+  it('gives discussion its full duration after a delayed transition', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    // The backend processes the transition 3 minutes late.
+    const nowMs = dbDeadline.getTime() + 180_000;
+    const expectedDeadline = new Date(nowMs + 120_000);
+
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      roomId,
+      currentRoundNumber: 1,
+      phase: 'CLUE_SUBMISSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    prismaMock.game.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    const changed = await service.advancePhaseIfExpired(
+      gameId,
+      nowMs,
+    );
+
+    expect(changed).toBe(true);
+
+    expect(prismaMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'CLUE_SUBMISSION',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'DISCUSSION',
+        phaseEndsAt: expectedDeadline,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'DISCUSSION',
+        roundNumber: 1,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
+  it('gives voting its full duration after a delayed transition', async () => {
+    const gameId = randomUUID();
+    const roomId = randomUUID();
+
+    const nowMs = dbDeadline.getTime() + 180_000;
+    const expectedDeadline = new Date(nowMs + 30_000);
+
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      roomId,
+      currentRoundNumber: 1,
+      phase: 'DISCUSSION',
+      phaseEndsAt: dbDeadline,
+    });
+
+    prismaMock.game.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    const changed = await service.advancePhaseIfExpired(
+      gameId,
+      nowMs,
+    );
+
+    expect(changed).toBe(true);
+
+    expect(prismaMock.game.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: gameId,
+        phase: 'DISCUSSION',
+        phaseEndsAt: dbDeadline,
+      },
+      data: {
+        phase: 'VOTING',
+        phaseEndsAt: expectedDeadline,
+      },
+    });
+
+    expect(eventsMock.publish).toHaveBeenCalledTimes(1);
+
+    expect(eventsMock.publish).toHaveBeenCalledWith({
+      name: 'game.phase_changed',
+      roomId,
+      payload: {
+        gameId,
+        phase: 'VOTING',
+        roundNumber: 1,
+        phaseEndsAt: expectedDeadline.toISOString(),
+      },
+    });
+  });
+
   // ==========================================
   // 5. PRIVATE VOTING
 
