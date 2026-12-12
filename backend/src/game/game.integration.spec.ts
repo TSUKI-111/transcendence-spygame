@@ -380,7 +380,10 @@ describe.skipIf(!databaseUrl)(
         await expect(
           service.resolveRound(started.gameId)
         ).rejects.toMatchObject({
-          code: 'P2002',
+            message: 'NEXT_ROUND_CONFLICT',
+            cause: {
+                code: 'P2002',
+            },
         });
 
         // Verify the earlier transaction changes
@@ -1334,7 +1337,10 @@ it('rolls back the final vote when early round resolution fails', async () => {
                 started.gameId, users[2].id, users[0].id, nowMs,
             ),
         ).rejects.toMatchObject({
-            code: 'P2002',
+            message: 'NEXT_ROUND_CONFLICT',
+            cause: {
+                code: 'P2002',
+            },
         });
 
         const game = await prisma.game.findUniqueOrThrow({
