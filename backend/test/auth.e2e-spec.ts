@@ -433,7 +433,9 @@ describe('Authentication — complete flow', () => {
 
       const invalidValues: unknown[] = [
         null,
-        '1',
+        '01',
+        '',
+        '1.5',
         'https://example.com/avatar.png',
         true,
         [],

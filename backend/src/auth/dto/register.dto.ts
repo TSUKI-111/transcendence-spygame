@@ -37,6 +37,12 @@ export class RegisterDto {
   @Length(15, 128)
   password!: string;
 
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^[1-8]$/.test(value)
+      ? Number(value)
+      : value,
+  )
   @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsInt()
   @Min(1)
