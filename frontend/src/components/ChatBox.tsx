@@ -54,8 +54,10 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
 
   function HandleSent(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!cont) return;
-    socket.emit("chat.send_message", { roomId, content: cont });
+    const text = cont.trim();
+    if (!text) return;
+    setError(null);
+    socket.emit("chat.send_message", { roomId, content: text });
     setCont("");
   }
 
