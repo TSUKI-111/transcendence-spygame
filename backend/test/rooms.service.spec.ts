@@ -61,6 +61,7 @@ describe('RoomsService', () => {
             id: 10,
             displayName: 'Marouan',
             avatarId: 3,
+            avatarUrl: null,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
@@ -87,6 +88,7 @@ describe('RoomsService', () => {
               id: true,
               displayName: true,
               avatarId: true,
+              avatarUrl: true,
             },
           },
           players: {
@@ -109,6 +111,7 @@ describe('RoomsService', () => {
             id: 10,
             displayName: 'Marouan',
             avatarId: 3,
+            avatarUrl: null,
           },
           maxPlayers: 8,
           status: 'WAITING',
