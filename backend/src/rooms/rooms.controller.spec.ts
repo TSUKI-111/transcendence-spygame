@@ -1,9 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// NestJS
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+
+// Test utilities
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Controller and dependencies
+import { SessionAuthGuard } from '../auth/guards/session-auth.guard.js';
 import { RoomsController } from './rooms.controller.js';
 import { RoomsService } from './rooms.service.js';
-import { NotFoundException } from '@nestjs/common';
-import { SessionAuthGuard } from '../auth/guards/session-auth.guard.js';
 
 describe('RoomsController', () => {
   let roomsController: RoomsController;
@@ -48,6 +53,9 @@ describe('RoomsController', () => {
     roomsController = moduleRef.get<RoomsController>(RoomsController);
   });
 
+  // ---------------------------------------------------------------------------
+  // Room listing
+  // ---------------------------------------------------------------------------
   describe('findAll', () => {
     it('should return public rooms', async () => {
       const publicRooms = [
@@ -69,6 +77,9 @@ describe('RoomsController', () => {
       expect(findAllMock).toHaveBeenCalledTimes(1);
     });
   });
+  // ---------------------------------------------------------------------------
+  // Room creation
+  // ---------------------------------------------------------------------------
   describe('create', () => {
     const dto = {
       name: 'Room Alpha',
@@ -89,6 +100,9 @@ describe('RoomsController', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // Room details
+  // ---------------------------------------------------------------------------
   describe('findOne', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -104,6 +118,9 @@ describe('RoomsController', () => {
       expect(findOneMock).toHaveBeenCalledWith(roomId, 42);
     });
   });
+  // ---------------------------------------------------------------------------
+  // Public room membership
+  // ---------------------------------------------------------------------------
   describe('join', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -126,6 +143,9 @@ describe('RoomsController', () => {
       expect(joinRoomMock).toHaveBeenCalledTimes(1);
     });
   });
+  // ---------------------------------------------------------------------------
+  // Private room membership
+  // ---------------------------------------------------------------------------
   describe('joinByCode', () => {
     const dto = {
       inviteCode: 'ABCD2345',
@@ -165,6 +185,9 @@ describe('RoomsController', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+  // ---------------------------------------------------------------------------
+  // Game operations
+  // ---------------------------------------------------------------------------
   describe('start', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const userId = 42;
@@ -201,6 +224,9 @@ describe('RoomsController', () => {
       expect(startRoomMock).toHaveBeenCalledWith(roomId, userId);
     });
   });
+  // ---------------------------------------------------------------------------
+  // Room departure
+  // ---------------------------------------------------------------------------
   describe('leave', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const userId = 42;

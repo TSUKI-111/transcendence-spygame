@@ -1,31 +1,43 @@
+// ============================================================================
+// NestJS
+// ============================================================================
 import {
-  WebSocketGateway,
-  WebSocketServer,
-  SubscribeMessage,
-  MessageBody,
-  ConnectedSocket,
-} from '@nestjs/websockets';
-import {
-  Logger,
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   NotFoundException,
+  UseFilters,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import type { OnGatewayInit } from '@nestjs/websockets';
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+  WsException,
+} from '@nestjs/websockets';
+
+// ============================================================================
+// Socket.IO
+// ============================================================================
 import type { Server, Socket } from 'socket.io';
 
+// ============================================================================
+// Chat module
+// ============================================================================
 import { ChatService } from './chat.service.js';
+import { GetHistoryDto } from './dto/get-history.dto.js';
 import { SendMessageDto } from './dto/send-message.dto.js';
+import { ChatWsExceptionFilter } from './filters/chat-ws-exception.filter.js';
 import type {
-  ChatMessagePayload,
   ChatErrorPayload,
   ChatHistoryPayload,
+  ChatMessagePayload,
 } from './chat.types.js';
-import { UseFilters, UsePipes, ValidationPipe } from '@nestjs/common';
-import { ChatWsExceptionFilter } from './filters/chat-ws-exception.filter.js';
-import { WsException } from '@nestjs/websockets';
-import { GetHistoryDto } from './dto/get-history.dto.js';
 
 @WebSocketGateway({
   cors: {
@@ -41,19 +53,17 @@ export class ChatGateway implements OnGatewayInit {
 
   constructor(private readonly chatService: ChatService) {}
 
-  afterInit(server: Server): void {
+  // ==========================================================================
+  // 1. GATEWAY LIFECYCLE
+  // ==========================================================================
+
+  afterInit(_server: Server): void {
     this.logger.log('ChatGateway initialized');
   }
 
-  private getAuthenticatedUserId(client: Socket): number {
-    const user = client.data.user as { id?: unknown } | undefined;
-
-    if (typeof user?.id !== 'number' || !Number.isInteger(user.id)) {
-      throw new ForbiddenException('Authentication required');
-    }
-
-    return user.id;
-  }
+  // ==========================================================================
+  // 2. INCOMING CHAT EVENTS
+  // ==========================================================================
 
   @UseFilters(ChatWsExceptionFilter)
   @UsePipes(
@@ -83,6 +93,54 @@ export class ChatGateway implements OnGatewayInit {
       const error = this.mapExceptionToChatError(exception);
       client.emit('chat.error', error);
     }
+  }
+
+  @UseFilters(ChatWsExceptionFilter)
+  @UsePipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      exceptionFactory: () => new WsException('Invalid history request'),
+    }),
+  )
+  @SubscribeMessage('chat.get_history')
+  async handleGetHistory(
+    @MessageBody() dto: GetHistoryDto,
+    @ConnectedSocket() client: Socket,
+  ): Promise<void> {
+    try {
+      const userId = this.getAuthenticatedUserId(client);
+
+      const messages = await this.chatService.getMessageHistory(
+        dto.roomId,
+        userId,
+      );
+
+      const history: ChatHistoryPayload = {
+        roomId: dto.roomId,
+        messages,
+      };
+
+      client.emit('chat.history', history);
+    } catch (exception: unknown) {
+      const error = this.mapExceptionToChatError(exception);
+      client.emit('chat.error', error);
+    }
+  }
+
+  // ==========================================================================
+  // 3. PRIVATE HELPERS
+  // ==========================================================================
+
+  private getAuthenticatedUserId(client: Socket): number {
+    const user = client.data.user as { id?: unknown } | undefined;
+
+    if (typeof user?.id !== 'number' || !Number.isInteger(user.id)) {
+      throw new ForbiddenException('Authentication required');
+    }
+
+    return user.id;
   }
 
   private broadcastMessage(message: ChatMessagePayload): void {
@@ -147,39 +205,5 @@ export class ChatGateway implements OnGatewayInit {
       code: 'INTERNAL_ERROR',
       message: 'An unexpected error occurred',
     };
-  }
-
-  @UseFilters(ChatWsExceptionFilter)
-  @UsePipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      exceptionFactory: () => new WsException('Invalid history request'),
-    }),
-  )
-  @SubscribeMessage('chat.get_history')
-  async handleGetHistory(
-    @MessageBody() dto: GetHistoryDto,
-    @ConnectedSocket() client: Socket,
-  ): Promise<void> {
-    try {
-      const userId = this.getAuthenticatedUserId(client);
-
-      const messages = await this.chatService.getMessageHistory(
-        dto.roomId,
-        userId,
-      );
-
-      const history: ChatHistoryPayload = {
-        roomId: dto.roomId,
-        messages,
-      };
-
-      client.emit('chat.history', history);
-    } catch (exception: unknown) {
-      const error = this.mapExceptionToChatError(exception);
-      client.emit('chat.error', error);
-    }
   }
 }

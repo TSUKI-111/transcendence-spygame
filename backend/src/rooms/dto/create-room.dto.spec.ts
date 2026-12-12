@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { validate } from 'class-validator';
-import { CreateRoomDto } from './create-room.dto.js';
 import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { describe, expect, it } from 'vitest';
+
+import { CreateRoomDto } from './create-room.dto.js';
 
 describe('CreateRoomDto', () => {
   it('should accept a valid room DTO', async () => {
@@ -11,8 +12,10 @@ describe('CreateRoomDto', () => {
     dto.is_private = false;
 
     const errors = await validate(dto);
+
     expect(errors).toHaveLength(0);
   });
+
   it('should reject a name that is too short', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'AB';
@@ -21,6 +24,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'name')).toBe(true);
   });
+
   it('should reject a name that is too long', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'A'.repeat(32);
@@ -29,6 +33,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'name')).toBe(true);
   });
+
   it('should reject maxPlayers below 3', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -39,6 +44,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'maxPlayers')).toBe(true);
   });
+
   it('should accept maxPlayers equal to 3', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -49,6 +55,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'maxPlayers')).toBe(false);
   });
+
   it('should accept maxPlayers equal to 8', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -59,6 +66,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'maxPlayers')).toBe(false);
   });
+
   it('should reject maxPlayers above 8', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -69,6 +77,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'maxPlayers')).toBe(true);
   });
+
   it('should accept is_private as true', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -79,6 +88,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors).toHaveLength(0);
   });
+
   it('should accept is_private as false', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -89,6 +99,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors).toHaveLength(0);
   });
+
   it('should reject is_private as a string', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -99,6 +110,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'is_private')).toBe(true);
   });
+
   it('should accept a DTO with only name provided', async () => {
     const dto = new CreateRoomDto();
     dto.name = 'Room Alpha';
@@ -107,12 +119,14 @@ describe('CreateRoomDto', () => {
 
     expect(errors).toHaveLength(0);
   });
+
   it('should use default values for optional fields', () => {
     const dto = new CreateRoomDto();
 
     expect(dto.maxPlayers).toBe(8);
     expect(dto.is_private).toBe(false);
   });
+
   it('should reject a name containing only whitespace', async () => {
     const dto = new CreateRoomDto();
     dto.name = '   ';
@@ -121,6 +135,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'name')).toBe(true);
   });
+
   it('should reject a name shorter than 3 characters after trim', async () => {
     const dto = plainToInstance(CreateRoomDto, {
       name: '  AB  ',
@@ -130,6 +145,7 @@ describe('CreateRoomDto', () => {
 
     expect(errors.some((error) => error.property === 'name')).toBe(true);
   });
+
   it('should trim a valid room name', async () => {
     const dto = plainToInstance(CreateRoomDto, {
       name: '  Room Alpha  ',

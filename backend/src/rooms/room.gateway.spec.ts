@@ -1,12 +1,14 @@
+// NestJS and external libraries
 import { ForbiddenException, Logger } from '@nestjs/common';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-import { RoomGateway } from './room.gateway.js';
-import { RoomEventsPublisher } from './events/room-events.publisher.js';
-import type { RoomsService } from './rooms.service.js';
-import type { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
 import type { Server, Socket } from 'socket.io';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Room gateway and its dependencies
 import type { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
+import type { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
+import { RoomEventsPublisher } from './events/room-events.publisher.js';
+import { RoomGateway } from './room.gateway.js';
+import type { RoomsService } from './rooms.service.js';
 import type { SocketServerRef } from './socket-server-ref.service.js';
 
 describe('RoomGateway', () => {
@@ -69,6 +71,7 @@ describe('RoomGateway', () => {
     gateway.afterInit(mockServer as unknown as Server);
   });
 
+  // Connection authentication
   it('should register the WebSocket authentication middleware', async () => {
     expect(mockServer.use).toHaveBeenCalledTimes(1);
 
@@ -92,6 +95,7 @@ describe('RoomGateway', () => {
     expect(authenticate).toHaveBeenCalledWith(socket);
   });
 
+  // Room access and membership
   it('should verify membership and join the room', async () => {
     const roomId = 'd1636ac8-350e-4488-a9f1-5ee7167dc35b';
 
@@ -146,6 +150,7 @@ describe('RoomGateway', () => {
     expect(reconnectFromRoom).not.toHaveBeenCalled();
   });
 
+  // Room event broadcasting
   it('should emit room.player_joined to the correct room', () => {
     const payload = {
       roomId: 'room-123',
@@ -176,6 +181,7 @@ describe('RoomGateway', () => {
     expect(mockServer.emit).toHaveBeenCalledWith('room.player_left', payload);
   });
 
+  // Departing-player socket cleanup
   it('should remove all of the departing player sockets from only that room after broadcasting', async () => {
     const roomId = 'room-123';
     const eventOrder: string[] = [];
@@ -278,6 +284,7 @@ describe('RoomGateway', () => {
     expect(mockServer.emit).toHaveBeenCalledWith('room.host_changed', payload);
   });
 
+  // Subscription lifecycle
   it('should unsubscribe from room events on module destroy', () => {
     const emitSpy = vi.spyOn(mockServer, 'emit');
 
@@ -290,6 +297,8 @@ describe('RoomGateway', () => {
 
     expect(emitSpy).not.toHaveBeenCalled();
   });
+
+  // Game presence restoration
   it('keeps room join successful if game presence restoration fails', async () => {
     const roomId = 'd1636ac8-350e-4488-a9f1-5ee7167dc35b';
 
@@ -310,6 +319,7 @@ describe('RoomGateway', () => {
     expect(client.join).toHaveBeenCalledWith(roomId);
     expect(reconnectFromRoom).toHaveBeenCalledWith(client, roomId, 42);
   });
+
   it('restores game presence only after joining the socket room', async () => {
     const roomId = 'room-123';
     const operations: string[] = [];
