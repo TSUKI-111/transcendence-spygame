@@ -866,6 +866,10 @@ describe('RoomsService', () => {
         .mockResolvedValueOnce({
           roomId: '00000000-0000-4000-8000-000000000002',
           userId: 2,
+          room: {
+            status: 'WAITING',
+            game: null,
+          },
         });
 
       await expect(
@@ -1158,6 +1162,10 @@ describe('RoomsService', () => {
         .mockResolvedValueOnce({
           roomId: 'another-room-id',
           userId,
+          room: {
+            status: 'WAITING',
+            game: null,
+          },
         });
 
       await expect(
