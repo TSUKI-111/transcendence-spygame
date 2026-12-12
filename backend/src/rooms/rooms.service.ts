@@ -1,25 +1,43 @@
+// ============================================================================
+// NestJS
+// ============================================================================
 import {
+  ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
-  ConflictException,
-  ServiceUnavailableException,
-  HttpException,
-  OnModuleInit,
   OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { CreateRoomDto } from './dto/create-room.dto.js';
-import { PrismaService } from './../prisma/prisma.service.js';
-import { generateInviteCode, hashInviteCode } from './invite-code.js';
+
+// ============================================================================
+// Prisma
+// ============================================================================
 import { Prisma } from '../generated/prisma/client.js';
-import { JoinRoomByCodeDto } from './dto/join-room.dto.js';
-import { RoomEventsPublisher } from './events/room-events.publisher.js';
-import { GameService } from '../game/game.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+// ============================================================================
+// M1 - Game module
+// ============================================================================
 import { GameEventsService } from '../game/game-events.service.js';
+import { GameService } from '../game/game.service.js';
 import type { GameEvent } from '../game/contracts/game-event.type.js';
 import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
 
+// ============================================================================
+// M4 - Rooms module
+// ============================================================================
+import { CreateRoomDto } from './dto/create-room.dto.js';
+import { JoinRoomByCodeDto } from './dto/join-room.dto.js';
+import { RoomEventsPublisher } from './events/room-events.publisher.js';
+import { generateInviteCode, hashInviteCode } from './invite-code.js';
+
+// ============================================================================
+// Local types
+// ============================================================================
 type GameGraphTransaction = Pick<
   PrismaService,
   'vote' | 'clue' | 'gameRound' | 'gamePlayer' | 'game'
@@ -27,14 +45,22 @@ type GameGraphTransaction = Pick<
 
 @Injectable()
 export class RoomsService implements OnModuleInit, OnModuleDestroy {
+  // --------------------------------------------------------------------------
+  // Dependencies and internal state
+  // --------------------------------------------------------------------------
   private readonly logger = new Logger(RoomsService.name);
   private unsubscribeGameEvents?: () => void;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly roomEventPublisher: RoomEventsPublisher,
     private readonly gameService: GameService,
     private readonly gameEventsService: GameEventsService,
   ) {}
+
+  // ===========================================================================
+  // 1. MODULE LIFECYCLE AND GAME EVENTS
+  // ===========================================================================
 
   onModuleInit(): void {
     this.unsubscribeGameEvents = this.gameEventsService.subscribe(
@@ -60,167 +86,9 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     await this.cleanupTerminalGameAndRoom(result.gameId, result.roomId);
   }
 
-  private isTerminalGamePhase(
-    phase: string | null | undefined,
-  ): phase is 'FINISHED' | 'TERMINATED' {
-    return phase === 'FINISHED' || phase === 'TERMINATED';
-  }
-
-  private async deleteTerminalGameGraph(
-    tx: GameGraphTransaction,
-    gameId: string,
-  ): Promise<boolean> {
-    // Restrict FKs: Votes/Clues -> GameRound & GamePlayer; GameRound -> Game
-    // & GamePlayer; GamePlayer -> Game; Game -> Room.
-    await tx.vote.deleteMany({
-      where: { round: { gameId } },
-    });
-    await tx.clue.deleteMany({
-      where: { round: { gameId } },
-    });
-    await tx.gameRound.deleteMany({
-      where: { gameId },
-    });
-    await tx.gamePlayer.deleteMany({
-      where: { gameId },
-    });
-    const deletedGame = await tx.game.deleteMany({
-      where: { id: gameId },
-    });
-
-    return deletedGame.count === 1;
-  }
-
-  private async cleanupTerminalGameAndRoom(
-    gameId: string,
-    roomId: string,
-  ): Promise<void> {
-    const deletedGameId = await this.prisma.$transaction(async (tx) => {
-      const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
-      `;
-
-      if (lockedRoom.length === 0) {
-        return null;
-      }
-
-      const room = await tx.room.findUnique({
-        where: { id: roomId },
-        select: { status: true },
-      });
-
-      if (!room || room.status !== 'FINISHED') {
-        return null;
-      }
-
-      const game = await tx.game.findUnique({
-        where: { id: gameId },
-        select: {
-          id: true,
-          phase: true,
-          roomId: true,
-        },
-      });
-
-      if (
-        !game ||
-        game.roomId !== roomId ||
-        !this.isTerminalGamePhase(game.phase)
-      ) {
-        return null;
-      }
-
-      // Preserve the game data while room members still need the final result.
-      const remainingPlayers = await tx.roomPlayer.count({
-        where: { roomId },
-      });
-
-      if (remainingPlayers > 0) {
-        return null;
-      }
-
-      const gameWasDeleted = await this.deleteTerminalGameGraph(tx, gameId);
-
-      const deletedRoom = await tx.room.deleteMany({
-        where: {
-          id: roomId,
-          status: 'FINISHED',
-        },
-      });
-
-      if (deletedRoom.count !== 1) {
-        throw new ConflictException(
-          'Room changed during terminal game cleanup',
-        );
-      }
-      return gameWasDeleted ? gameId : null;
-    });
-    if (deletedGameId) {
-      await this.gameEventsService.publish({
-        name: 'game.deleted',
-        roomId,
-        payload: {
-          gameId: deletedGameId,
-        },
-      });
-    }
-  }
-
-  private async handleGameEnded(result: GameFinalResult): Promise<void> {
-    if (result.status !== 'FINISHED' && result.status !== 'TERMINATED') {
-      return;
-    }
-
-    try {
-      const update = await this.prisma.room.updateMany({
-        where: {
-          id: result.roomId,
-          status: 'IN_GAME',
-        },
-        data: {
-          status: 'FINISHED',
-        },
-      });
-
-      // Prevent duplicate notifications if the room was already finished.
-      if (update.count !== 1) {
-        return;
-      }
-
-      this.roomEventPublisher.publishRoomFinished({
-        roomId: result.roomId,
-        gameId: result.gameId,
-        status: result.status,
-        winner: result.winner,
-        reason: result.reason,
-        endedAt: result.endedAt,
-      });
-    } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2024') {
-          throw new ServiceUnavailableException(
-            'Database temporarily unavailable',
-          );
-        }
-
-        if (error.code === 'P2034') {
-          throw new ConflictException(
-            'Concurrent room modification. Please retry.',
-          );
-        }
-      }
-
-      if (error instanceof Prisma.PrismaClientInitializationError) {
-        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
-          throw new ServiceUnavailableException(
-            'Database temporarily unavailable',
-          );
-        }
-      }
-
-      throw error;
-    }
-  }
+  // ===========================================================================
+  // 2. ROOM CREATION AND QUERIES
+  // ===========================================================================
 
   async createRoom(dto: CreateRoomDto, userId: number) {
     let code: string | undefined;
@@ -456,6 +324,10 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  // ===========================================================================
+  // 3. ROOM MEMBERSHIP
+  // ===========================================================================
+
   async joinRoom(roomId: string, userId: number) {
     try {
       const updateRoom = await this.prisma.$transaction(async (tx) => {
@@ -485,67 +357,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           throw new ConflictException('Room is not accepting players');
         }
 
-        const existingMembership = await tx.roomPlayer.findUnique({
-          where: {
-            roomId_userId: { roomId, userId },
-          },
-        });
-
-        if (existingMembership) {
-          throw new ConflictException('You are already a member of this room');
-        }
-
-        const userMembership = await tx.roomPlayer.findUnique({
-          where: {
-            userId: userId,
-          },
-        });
-
-        if (userMembership) {
-          throw new ConflictException(
-            'You already belong to another active room',
-          );
-        }
-
-        const playersCount = await tx.roomPlayer.count({
-          where: {
-            roomId: roomId,
-          },
-        });
-
-        if (playersCount >= room.maxPlayers) {
-          throw new ConflictException('Room is full');
-        }
-
-        await tx.roomPlayer.create({
-          data: {
-            userId: userId,
-            roomId: roomId,
-          },
-        });
-
-        const updateRoom = await tx.room.findUnique({
-          where: {
-            id: roomId,
-          },
-          include: {
-            players: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatarId: true,
-                    avatarUrl: true,
-                  },
-                },
-              },
-            },
-          },
-        });
-
-        return updateRoom;
+        return this.addPlayerToRoom(tx, roomId, userId, room.maxPlayers);
       });
       if (updateRoom) {
         const joinedPlayer = updateRoom.players.find(
@@ -560,44 +372,10 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       }
       return updateRoom;
     } catch (error: unknown) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        switch (error.code) {
-          case 'P2002':
-            throw new ConflictException(
-              'User already belongs to an active room',
-            );
-          case 'P2003':
-            throw error;
-          case 'P2025':
-            throw error;
-          case 'P2034':
-            throw new ConflictException(
-              'Concurrent operation detected. Please retry.',
-            );
-          case 'P2024':
-            throw new ServiceUnavailableException(
-              'Database temporarily unavailable',
-            );
-          default:
-            throw error;
-        }
-      }
-
-      if (error instanceof Prisma.PrismaClientInitializationError) {
-        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
-          throw new ServiceUnavailableException(
-            'Database temporarily unavailable',
-          );
-        }
-        throw error;
-      }
-      throw error;
+      this.rethrowJoinRoomError(error);
     }
   }
+
   async joinByInviteCode(dtoCode: JoinRoomByCodeDto, userId: number) {
     try {
       const hash = hashInviteCode(dtoCode.inviteCode);
@@ -630,67 +408,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           throw new ConflictException('Room is not accepting players');
         }
 
-        const existingMembership = await tx.roomPlayer.findUnique({
-          where: {
-            roomId_userId: { roomId: room.id, userId },
-          },
-        });
-
-        if (existingMembership) {
-          throw new ConflictException('You are already a member of this room');
-        }
-
-        const userMembership = await tx.roomPlayer.findUnique({
-          where: {
-            userId: userId,
-          },
-        });
-
-        if (userMembership) {
-          throw new ConflictException(
-            'You already belong to another active room',
-          );
-        }
-
-        const playersCount = await tx.roomPlayer.count({
-          where: {
-            roomId: room.id,
-          },
-        });
-
-        if (playersCount >= room.maxPlayers) {
-          throw new ConflictException('Room is full');
-        }
-
-        await tx.roomPlayer.create({
-          data: {
-            userId: userId,
-            roomId: room.id,
-          },
-        });
-
-        const updateRoom = await tx.room.findUnique({
-          where: {
-            id: room.id,
-          },
-          include: {
-            players: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatarId: true,
-                    avatarUrl: true,
-                  },
-                },
-              },
-            },
-          },
-        });
-
-        return updateRoom;
+        return this.addPlayerToRoom(tx, room.id, userId, room.maxPlayers);
       });
       if (updateRoom) {
         const joinedPlayer = updateRoom.players.find(
@@ -707,222 +425,10 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
       return updateRoom;
     } catch (error: unknown) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        switch (error.code) {
-          case 'P2002':
-            throw new ConflictException(
-              'User already belongs to an active room',
-            );
-          case 'P2003':
-            throw error;
-          case 'P2025':
-            throw error;
-          case 'P2034':
-            throw new ConflictException(
-              'Concurrent operation detected. Please retry.',
-            );
-          case 'P2024':
-            throw new ServiceUnavailableException(
-              'Database temporarily unavailable',
-            );
-          default:
-            throw error;
-        }
-      }
-
-      if (error instanceof Prisma.PrismaClientInitializationError) {
-        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
-          throw new ServiceUnavailableException(
-            'Database temporarily unavailable',
-          );
-        }
-        throw error;
-      }
-      throw error;
+      this.rethrowJoinRoomError(error);
     }
   }
 
-  async startRoom(roomId: string, userId: number) {
-    try {
-      // 1. Validate the room and reserve it for starting.
-      const reservedRoom = await this.prisma.$transaction(async (tx) => {
-        const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
-      `;
-
-        if (lockedRoom.length === 0) {
-          throw new NotFoundException('Room not found');
-        }
-
-        const room = await tx.room.findUnique({
-          where: { id: roomId },
-          select: {
-            id: true,
-            hostId: true,
-            status: true,
-            maxPlayers: true,
-          },
-        });
-
-        if (!room) {
-          throw new NotFoundException('Room not found');
-        }
-
-        if (room.hostId !== userId) {
-          throw new ForbiddenException('Only the room host can start the game');
-        }
-
-        if (room.status !== 'WAITING') {
-          throw new ConflictException('Room is not in WAITING status');
-        }
-
-        const playersCount = await tx.roomPlayer.count({
-          where: { roomId },
-        });
-
-        if (playersCount < 3) {
-          throw new ConflictException(
-            'At least 3 players are required to start the game',
-          );
-        }
-
-        if (playersCount > 8) {
-          throw new ConflictException('A maximum of 8 players is allowed');
-        }
-
-        const startedRoom = await tx.room.update({
-          where: { id: roomId },
-          data: { status: 'IN_GAME' },
-          select: {
-            id: true,
-            name: true,
-            host: {
-              select: {
-                id: true,
-                displayName: true,
-                avatarId: true,
-                avatarUrl: true,
-              },
-            },
-            players: {
-              select: {
-                user: {
-                  select: {
-                    id: true,
-                    displayName: true,
-                    avatarId: true,
-                    avatarUrl: true,
-                  },
-                },
-              },
-              orderBy: {
-                joinedAt: 'asc',
-              },
-            },
-            maxPlayers: true,
-            status: true,
-            isPrivate: true,
-            createdAt: true,
-          },
-        });
-
-        const players = startedRoom.players.map(({ user }) => user);
-
-        return {
-          ...startedRoom,
-          players,
-          playersCount: players.length,
-        };
-      });
-
-      // 2. Start the actual game through M1, outside the room transaction.
-      const participantIds = reservedRoom.players.map((player) => player.id);
-
-      let game;
-
-      try {
-        game = await this.gameService.startGame({
-          roomId,
-          participantIds,
-        });
-      } catch (error) {
-        // 3. Check whether M1 created the game despite the error.
-        const existingGame = await this.prisma.game.findUnique({
-          where: { roomId },
-          select: { id: true },
-        });
-
-        // Only restore WAITING if no game was created.
-        if (!existingGame) {
-          await this.prisma.room.updateMany({
-            where: {
-              id: roomId,
-              status: 'IN_GAME',
-            },
-            data: {
-              status: 'WAITING',
-            },
-          });
-        }
-
-        throw error;
-      }
-
-      // 4. Notify connected lobby players that the game started.
-      this.roomEventPublisher.publishGameStarted({
-        roomId,
-        gameId: game.gameId,
-        phase: game.phase,
-        roundNumber: game.roundNumber,
-        phaseEndsAt: game.phaseEndsAt,
-      });
-
-      // 5. Return room information and the host.
-      return {
-        ...reservedRoom,
-        game,
-      };
-    } catch (error: unknown) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        switch (error.code) {
-          case 'P2002':
-            throw new ConflictException('Game already exists for this room');
-
-          case 'P2034':
-            throw new ConflictException(
-              'Concurrent room modification. Please retry.',
-            );
-
-          case 'P2024':
-            throw new ServiceUnavailableException(
-              'Database temporarily unavailable',
-            );
-
-          default:
-            throw error;
-        }
-      }
-
-      if (error instanceof Prisma.PrismaClientInitializationError) {
-        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
-          throw new ServiceUnavailableException(
-            'Database temporarily unavailable',
-          );
-        }
-        throw error;
-      }
-
-      throw error;
-    }
-  }
   async leaveRoom(roomId: string, userId: number) {
     try {
       // 1. Récupérer l'état de la room et sa partie éventuelle
@@ -1212,6 +718,458 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
     if (!membership) {
       throw new ForbiddenException('You are not a member of this room');
+    }
+  }
+
+  // ===========================================================================
+  // 4. GAME OPERATIONS
+  // ===========================================================================
+
+  async startRoom(roomId: string, userId: number) {
+    try {
+      // 1. Validate the room and reserve it for starting.
+      const reservedRoom = await this.prisma.$transaction(async (tx) => {
+        const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
+      `;
+
+        if (lockedRoom.length === 0) {
+          throw new NotFoundException('Room not found');
+        }
+
+        const room = await tx.room.findUnique({
+          where: { id: roomId },
+          select: {
+            id: true,
+            hostId: true,
+            status: true,
+            maxPlayers: true,
+          },
+        });
+
+        if (!room) {
+          throw new NotFoundException('Room not found');
+        }
+
+        if (room.hostId !== userId) {
+          throw new ForbiddenException('Only the room host can start the game');
+        }
+
+        if (room.status !== 'WAITING') {
+          throw new ConflictException('Room is not in WAITING status');
+        }
+
+        const playersCount = await tx.roomPlayer.count({
+          where: { roomId },
+        });
+
+        if (playersCount < 3) {
+          throw new ConflictException(
+            'At least 3 players are required to start the game',
+          );
+        }
+
+        if (playersCount > 8) {
+          throw new ConflictException('A maximum of 8 players is allowed');
+        }
+
+        const startedRoom = await tx.room.update({
+          where: { id: roomId },
+          data: { status: 'IN_GAME' },
+          select: {
+            id: true,
+            name: true,
+            host: {
+              select: {
+                id: true,
+                displayName: true,
+                avatarId: true,
+                avatarUrl: true,
+              },
+            },
+            players: {
+              select: {
+                user: {
+                  select: {
+                    id: true,
+                    displayName: true,
+                    avatarId: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+              orderBy: {
+                joinedAt: 'asc',
+              },
+            },
+            maxPlayers: true,
+            status: true,
+            isPrivate: true,
+            createdAt: true,
+          },
+        });
+
+        const players = startedRoom.players.map(({ user }) => user);
+
+        return {
+          ...startedRoom,
+          players,
+          playersCount: players.length,
+        };
+      });
+
+      // 2. Start the actual game through M1, outside the room transaction.
+      const participantIds = reservedRoom.players.map((player) => player.id);
+
+      let game;
+
+      try {
+        game = await this.gameService.startGame({
+          roomId,
+          participantIds,
+        });
+      } catch (error) {
+        // 3. Check whether M1 created the game despite the error.
+        const existingGame = await this.prisma.game.findUnique({
+          where: { roomId },
+          select: { id: true },
+        });
+
+        // Only restore WAITING if no game was created.
+        if (!existingGame) {
+          await this.prisma.room.updateMany({
+            where: {
+              id: roomId,
+              status: 'IN_GAME',
+            },
+            data: {
+              status: 'WAITING',
+            },
+          });
+        }
+
+        throw error;
+      }
+
+      // 4. Notify connected lobby players that the game started.
+      this.roomEventPublisher.publishGameStarted({
+        roomId,
+        gameId: game.gameId,
+        phase: game.phase,
+        roundNumber: game.roundNumber,
+        phaseEndsAt: game.phaseEndsAt,
+      });
+
+      // 5. Return room information and the host.
+      return {
+        ...reservedRoom,
+        game,
+      };
+    } catch (error: unknown) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        switch (error.code) {
+          case 'P2002':
+            throw new ConflictException('Game already exists for this room');
+
+          case 'P2034':
+            throw new ConflictException(
+              'Concurrent room modification. Please retry.',
+            );
+
+          case 'P2024':
+            throw new ServiceUnavailableException(
+              'Database temporarily unavailable',
+            );
+
+          default:
+            throw error;
+        }
+      }
+
+      if (error instanceof Prisma.PrismaClientInitializationError) {
+        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+        }
+        throw error;
+      }
+
+      throw error;
+    }
+  }
+
+  // ===========================================================================
+  // 5. PRIVATE HELPERS
+  // ===========================================================================
+
+  private rethrowJoinRoomError(error: unknown): never {
+    if (error instanceof HttpException) {
+      throw error;
+    }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      switch (error.code) {
+        case 'P2002':
+          throw new ConflictException('User already belongs to an active room');
+
+        case 'P2003':
+          throw error;
+
+        case 'P2025':
+          throw error;
+
+        case 'P2034':
+          throw new ConflictException(
+            'Concurrent operation detected. Please retry.',
+          );
+
+        case 'P2024':
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+
+        default:
+          throw error;
+      }
+    }
+
+    if (error instanceof Prisma.PrismaClientInitializationError) {
+      if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
+        throw new ServiceUnavailableException(
+          'Database temporarily unavailable',
+        );
+      }
+
+      throw error;
+    }
+
+    throw error;
+  }
+
+  private async addPlayerToRoom(
+    tx: Prisma.TransactionClient,
+    roomId: string,
+    userId: number,
+    maxPlayers: number,
+  ) {
+    const existingMembership = await tx.roomPlayer.findUnique({
+      where: {
+        roomId_userId: { roomId, userId },
+      },
+    });
+
+    if (existingMembership) {
+      throw new ConflictException('You are already a member of this room');
+    }
+
+    const userMembership = await tx.roomPlayer.findUnique({
+      where: { userId },
+    });
+
+    if (userMembership) {
+      throw new ConflictException('You already belong to another active room');
+    }
+
+    const playersCount = await tx.roomPlayer.count({
+      where: { roomId },
+    });
+
+    if (playersCount >= maxPlayers) {
+      throw new ConflictException('Room is full');
+    }
+
+    await tx.roomPlayer.create({
+      data: { userId, roomId },
+    });
+
+    return tx.room.findUnique({
+      where: { id: roomId },
+      include: {
+        players: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                username: true,
+                displayName: true,
+                avatarId: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // ===========================================================================
+  // 6. GAME LIFECYCLE AND CLEANUP HELPERS
+  // ===========================================================================
+
+  private isTerminalGamePhase(
+    phase: string | null | undefined,
+  ): phase is 'FINISHED' | 'TERMINATED' {
+    return phase === 'FINISHED' || phase === 'TERMINATED';
+  }
+
+  private async handleGameEnded(result: GameFinalResult): Promise<void> {
+    if (result.status !== 'FINISHED' && result.status !== 'TERMINATED') {
+      return;
+    }
+
+    try {
+      const update = await this.prisma.room.updateMany({
+        where: {
+          id: result.roomId,
+          status: 'IN_GAME',
+        },
+        data: {
+          status: 'FINISHED',
+        },
+      });
+
+      // Prevent duplicate notifications if the room was already finished.
+      if (update.count !== 1) {
+        return;
+      }
+
+      this.roomEventPublisher.publishRoomFinished({
+        roomId: result.roomId,
+        gameId: result.gameId,
+        status: result.status,
+        winner: result.winner,
+        reason: result.reason,
+        endedAt: result.endedAt,
+      });
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2024') {
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+        }
+
+        if (error.code === 'P2034') {
+          throw new ConflictException(
+            'Concurrent room modification. Please retry.',
+          );
+        }
+      }
+
+      if (error instanceof Prisma.PrismaClientInitializationError) {
+        if (error.errorCode === 'P1001' || error.errorCode === 'P1002') {
+          throw new ServiceUnavailableException(
+            'Database temporarily unavailable',
+          );
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  private async deleteTerminalGameGraph(
+    tx: GameGraphTransaction,
+    gameId: string,
+  ): Promise<boolean> {
+    // Restrict FKs: Votes/Clues -> GameRound & GamePlayer; GameRound -> Game
+    // & GamePlayer; GamePlayer -> Game; Game -> Room.
+    await tx.vote.deleteMany({
+      where: { round: { gameId } },
+    });
+    await tx.clue.deleteMany({
+      where: { round: { gameId } },
+    });
+    await tx.gameRound.deleteMany({
+      where: { gameId },
+    });
+    await tx.gamePlayer.deleteMany({
+      where: { gameId },
+    });
+    const deletedGame = await tx.game.deleteMany({
+      where: { id: gameId },
+    });
+
+    return deletedGame.count === 1;
+  }
+
+  private async cleanupTerminalGameAndRoom(
+    gameId: string,
+    roomId: string,
+  ): Promise<void> {
+    const deletedGameId = await this.prisma.$transaction(async (tx) => {
+      const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
+      `;
+
+      if (lockedRoom.length === 0) {
+        return null;
+      }
+
+      const room = await tx.room.findUnique({
+        where: { id: roomId },
+        select: { status: true },
+      });
+
+      if (!room || room.status !== 'FINISHED') {
+        return null;
+      }
+
+      const game = await tx.game.findUnique({
+        where: { id: gameId },
+        select: {
+          id: true,
+          phase: true,
+          roomId: true,
+        },
+      });
+
+      if (
+        !game ||
+        game.roomId !== roomId ||
+        !this.isTerminalGamePhase(game.phase)
+      ) {
+        return null;
+      }
+
+      // Preserve the game data while room members still need the final result.
+      const remainingPlayers = await tx.roomPlayer.count({
+        where: { roomId },
+      });
+
+      if (remainingPlayers > 0) {
+        return null;
+      }
+
+      const gameWasDeleted = await this.deleteTerminalGameGraph(tx, gameId);
+
+      const deletedRoom = await tx.room.deleteMany({
+        where: {
+          id: roomId,
+          status: 'FINISHED',
+        },
+      });
+
+      if (deletedRoom.count !== 1) {
+        throw new ConflictException(
+          'Room changed during terminal game cleanup',
+        );
+      }
+      return gameWasDeleted ? gameId : null;
+    });
+    if (deletedGameId) {
+      await this.gameEventsService.publish({
+        name: 'game.deleted',
+        roomId,
+        payload: {
+          gameId: deletedGameId,
+        },
+      });
     }
   }
 }
