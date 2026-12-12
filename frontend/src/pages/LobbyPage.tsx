@@ -12,6 +12,56 @@ import { ChatBox } from "../components/ChatBox.tsx";
 import { avatarSrc } from "../avatars";
 import { saveCurrentRoom, clearCurrentRoom } from "../currentRoom";
 
+function Slot({
+  player,
+  hostId,
+  meId,
+}: {
+  player: RoomPlayer | null;
+  hostId: number;
+  meId: number;
+}) {
+  if (player === null) {
+    return (
+      <div className="flex flex-col items-center gap-2">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-violet-500/40 bg-slate-950/60 text-violet-300 sm:h-24 sm:w-24">
+          <span className="text-3xl font-bold">+</span>
+        </div>
+        <p className="font-mono text-xs text-slate-400">waiting...</p>
+      </div>
+    );
+  }
+  const isHostSlot = player.id === hostId;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <img
+        src={avatarSrc(player.avatarId, player.avatarUrl)}
+        className={`h-20 w-20 rounded-full bg-slate-950 object-cover ring-2 ring-offset-4 ring-offset-slate-950 sm:h-24 sm:w-24 ${
+          isHostSlot ? "ring-lime-300" : "ring-violet-500"
+        }`}
+      />
+      <div className="flex max-w-full items-center justify-center gap-1.5">
+        <p className="max-w-28 truncate text-center text-sm font-semibold">
+          {player.displayName}
+        </p>
+        {player.id === meId && (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-lime-300/40 bg-slate-950 px-2.5 py-0.5 font-mono text-xs font-medium uppercase tracking-wider text-lime-300">
+            <span className="h-2 w-2 rounded-full bg-lime-300"></span>
+            You
+          </span>
+        )}
+      </div>
+      {isHostSlot ? (
+        <span className="rounded-full bg-lime-300 px-2 py-0.5 font-mono text-xs text-slate-900">
+          HOST
+        </span>
+      ) : (
+        <span className="font-mono text-xs text-violet-300">READY</span>
+      )}
+    </div>
+  );
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,6 +71,7 @@ export default function LobbyPage() {
   const [room, setRoom] = useState<Room | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   async function leaveRoom(roomId: string) {
     try {
@@ -48,6 +99,7 @@ export default function LobbyPage() {
     }
 
     function onPlayerJoined(payload: { roomId: string; player: RoomPlayer }) {
+      if (payload.roomId !== roomId) return;
       setRoom((prev) => {
         if (!prev) return prev;
         if (prev.players.some((p) => p.id === payload.player.id)) return prev;
@@ -57,6 +109,7 @@ export default function LobbyPage() {
     }
 
     function onPlayerLeft(payload: { roomId: string; playerId: number }) {
+      if (payload.roomId !== roomId) return;
       setRoom((prev) => {
         if (!prev) return prev;
         const players = prev.players.filter((p) => p.id !== payload.playerId);
@@ -66,6 +119,7 @@ export default function LobbyPage() {
     }
 
     function onHostChanged(payload: { roomId: string; newHostId: number }) {
+      if (payload.roomId !== roomId) return;
       setRoom((prev) => {
         if (!prev) return prev;
 
@@ -75,12 +129,14 @@ export default function LobbyPage() {
     }
 
     function onGamePhaseChanged(payload: GamePhaseEvent) {
+      if (payload.roomId !== roomId) return;
       navigate(`/rooms/${payload.roomId}/game/${payload.gameId}`, {
         state: { phaseEvent: payload },
       });
     }
 
     function onLatePhase(payload: GamePhaseEvent) {
+      if (payload.roomId !== roomId) return;
       navigate(`/rooms/${roomId}/game/${payload.gameId}`);
     }
 
@@ -116,6 +172,7 @@ export default function LobbyPage() {
         setRoom(data);
       } catch (error) {
         console.error("Failed to fetch room:", error);
+        setLoadError("Could not load this room. It may have been closed.");
       }
     }
     fetchData();
@@ -127,50 +184,6 @@ export default function LobbyPage() {
     saveCurrentRoom(user.id, roomId, `/lobby/${roomId}`);
   }, [roomLoaded, user, roomId]);
 
-  function Slot({ player }: { player: RoomPlayer | null }) {
-    if (player === null) {
-      return (
-        <div className="flex flex-col items-center gap-2">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-violet-500/40 bg-slate-950/60 text-violet-300 sm:h-24 sm:w-24">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-6 w-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="9" cy="8" r="4" />
-              <path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" />
-            </svg>
-          </div>
-          <p className="font-mono text-xs text-slate-400">waiting...</p>
-        </div>
-      );
-    }
-    const isHostSlot = player.id === room?.host.id;
-    return (
-      <div className="flex flex-col items-center gap-2">
-        <img
-          src={avatarSrc(player.avatarId)}
-          className={`h-20 w-20 rounded-full bg-slate-950 object-cover ring-2 ring-offset-4 ring-offset-slate-950 sm:h-24 sm:w-24 ${
-            isHostSlot ? "ring-lime-300" : "ring-violet-500"
-          }`}
-        />
-        <p className="max-w-28 truncate text-center text-sm font-semibold">
-          {player.displayName}
-          {player.id === user?.id && " (you)"}
-        </p>
-        {isHostSlot ? (
-          <span className="rounded-full bg-lime-300 px-2 py-0.5 font-mono text-xs text-slate-900">
-            HOST
-          </span>
-        ) : (
-          <span className="font-mono text-xs text-violet-300">READY</span>
-        )}
-      </div>
-    );
-  }
-
   const emptySlots = room ? room.maxPlayers - room.players.length : 0;
 
   const host = room?.host;
@@ -179,6 +192,18 @@ export default function LobbyPage() {
     ...Array.from({ length: emptySlots }, () => null),
   ];
 
+  if (loadError)
+    return (
+      <div className="p-6 text-white">
+        <p>{loadError}</p>
+        <button
+          onClick={() => navigate("/play")}
+          className="mt-4 rounded-lg bg-violet-500 px-4 py-2"
+        >
+          Back to Play
+        </button>
+      </div>
+    );
   if (!room || !user) return <p>Loading room...</p>;
   const isHost = user?.id === room.host.id;
   const canStart = isHost && room.players.length >= 3 && !starting;
@@ -264,7 +289,12 @@ export default function LobbyPage() {
           <div className="flex flex-1 items-center justify-center py-4">
             <div className="grid w-full max-w-2xl grid-cols-2 justify-items-center gap-x-10 gap-y-6 sm:grid-cols-3">
               {slots.map((slot, i) => (
-                <Slot key={slot ? slot.id : `empty-${i}`} player={slot} />
+                <Slot
+                  key={slot ? slot.id : `empty-${i}`}
+                  player={slot}
+                  hostId={room.host.id}
+                  meId={user.id}
+                />
               ))}
             </div>
           </div>

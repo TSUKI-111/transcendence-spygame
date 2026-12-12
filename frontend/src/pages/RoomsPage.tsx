@@ -7,7 +7,7 @@ import { getCurrentRoom, clearCurrentRoom } from "../currentRoom";
 type Room = {
   id: string;
   name: string;
-  host: { id: number; displayName: string; avatarId: number };
+  host: { id: number; displayName: string; avatarId: number | null; avatarUrl: string | null };
   playersCount: number;
   maxPlayers: number;
   status: string;
@@ -48,6 +48,7 @@ export default function RoomsPage() {
   const navigate = useNavigate();
 
   async function joinRoom(roomId: string) {
+    setJoinError(null);
     try {
       const response = await fetch(`/api/rooms/${roomId}/join`, {
         method: "POST",
@@ -185,7 +186,7 @@ export default function RoomsPage() {
             className="flex w-full flex-col gap-3 rounded-2xl border border-violet-500/50 bg-linear-to-b from-indigo-950 to-slate-900 p-4 sm:flex-row sm:items-center sm:gap-4"
           >
             <img
-              src={avatarSrc(room.host.avatarId)}
+              src={avatarSrc(room.host.avatarId, room.host.avatarUrl)}
               className="h-16 w-16 shrink-0 rounded-full border border-slate-500 sm:h-20 sm:w-20"
             />
             <div className="min-w-0 flex-1">
@@ -230,7 +231,8 @@ export default function RoomsPage() {
             <button
               onClick={() => joinRoom(room.id)}
               type="button"
-              className="group relative h-12 w-full shrink-0 overflow-hidden rounded-md border border-violet-500/50 bg-violet-900/40 px-6 py-2 font-extrabold text-white sm:w-auto"
+              disabled={room.playersCount === room.maxPlayers}
+              className="group relative h-12 w-full shrink-0 overflow-hidden rounded-md border border-violet-500/50 bg-violet-900/40 px-6 py-2 font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
             >
               <span className="relative z-10 group-hover:text-slate-800 ">
                 Join Room

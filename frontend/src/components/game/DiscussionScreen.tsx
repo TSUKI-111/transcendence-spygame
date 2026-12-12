@@ -86,7 +86,7 @@ export default function DiscussionScreen({
                   {isMe && " (you)"}
                 </p>
                 <img
-                  src={avatarSrc(player.avatarId)}
+                  src={avatarSrc(player.avatarId, player.avatarUrl)}
                   className={`h-20 w-20 rounded-full bg-slate-950 object-cover ring-2 ${
                     isMe ? "ring-lime-300" : "ring-violet-500/60"
                   }`}

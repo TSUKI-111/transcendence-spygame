@@ -66,14 +66,14 @@ export default function GamePage() {
 
   async function leaveAfterGame() {
     try {
-      await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
+      const res = await fetch(`/api/rooms/${roomId}/leave`, { method: "POST" });
+      if (res.ok && user) clearCurrentRoom(user.id);
     } catch {
       socket.disconnect();
       socket.connect();
       navigate("/play");
       return;
     }
-    if (user) clearCurrentRoom(user.id);
     socket.disconnect();
     socket.connect();
     navigate("/play");
@@ -183,7 +183,7 @@ export default function GamePage() {
 
         <div className="order-2 flex shrink-0 items-center gap-2 xl:order-3">
           <img
-            src={avatarSrc(user.avatarId)}
+            src={avatarSrc(user.avatarId, user.avatarUrl)}
             className="h-9 w-9 rounded-full border border-lime-300/60 object-cover"
           />
           <span className="text-base font-semibold text-violet-300">

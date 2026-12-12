@@ -148,7 +148,7 @@ export default function ClueScreen({
           <div id="player-list" className="flex flex-col gap-2">
             <div className="flex items-center gap-3 rounded-lg border border-violet-500/60 bg-violet-800/40 p-3">
               <img
-                src={avatarSrc(me.avatarId)}
+                src={avatarSrc(me.avatarId, me.avatarUrl)}
                 className="h-9 w-9 shrink-0 rounded-full bg-slate-900 object-cover ring-1 ring-violet-400"
               />
               <div className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ export default function ClueScreen({
                   className={`flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 ${player.out ? "opacity-40" : ""}`}
                 >
                   <img
-                    src={avatarSrc(player.avatarId)}
+                    src={avatarSrc(player.avatarId, player.avatarUrl)}
                     className="h-9 w-9 shrink-0 rounded-full bg-slate-900 object-cover ring-1 ring-slate-600"
                   />
                   <div className="min-w-0 flex-1">
