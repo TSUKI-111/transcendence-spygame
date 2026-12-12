@@ -22,7 +22,7 @@ export default function RoleScreen({ players, meId, role, secretWord }: Props) {
           return (
             <div key={player.id} className="flex flex-col items-center gap-2">
               <img
-                src={avatarSrc(player.avatarId)}
+                src={avatarSrc(player.avatarId, player.avatarUrl)}
                 className={`h-16 w-16 rounded-full object-cover ring-2 ring-offset-4 ring-offset-slate-950 sm:h-20 sm:w-20 ${
                   isMe ? "ring-lime-300" : "ring-violet-500"
                 }`}
