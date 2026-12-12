@@ -1,23 +1,32 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsString,
+  Length,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export class UpdateProfileDto {
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.normalize('NFC').trim() : value,
+    typeof value === 'string'
+      ? value.normalize('NFC').trim()
+      : value,
   )
   @IsString()
   @Length(3, 20, {
     message: 'displayName must be between 3 and 20 characters long',
   })
-  displayName!: string;
+  displayName?: string;
 
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) => {
-    if (typeof value === 'string' && /^[1-8]$/.test(value)) {
-      return Number(value);
-    }
-    return value;
-  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^[1-8]$/.test(value)
+      ? Number(value)
+      : value,
+  )
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(8)
