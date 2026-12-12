@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     method: "POST",
     credentials: "same-origin",
   });
-  if (res.ok) {
+  if (res.ok || res.status === 401) {
     setUser(null);
     localStorage.removeItem("authUser");
   }
