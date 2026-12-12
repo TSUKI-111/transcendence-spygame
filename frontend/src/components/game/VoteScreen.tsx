@@ -109,7 +109,7 @@ export default function VoteScreen({
               </div>
 
               <img
-                src={avatarSrc(player.avatarId)}
+                src={avatarSrc(player.avatarId, player.avatarUrl)}
                 className={`mx-auto h-20 w-20 rounded-full bg-slate-950 object-cover ring-2 ${
                   isSelected ? "ring-lime-300" : "ring-violet-500/60"
                 }`}

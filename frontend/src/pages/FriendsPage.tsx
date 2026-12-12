@@ -171,7 +171,7 @@ export default function FriendsPage() {
               >
                 <div className="flex items-center gap-3">
                   <img
-                    src={avatarSrc(request.requester.avatarId)}
+                    src={avatarSrc(request.requester.avatarId, request.requester.avatarUrl)}
                     className="h-12 w-12 rounded-full object-cover ring-2 ring-violet-500"
                   />
                   <p className="font-semibold">
@@ -204,7 +204,7 @@ export default function FriendsPage() {
               >
                 <div className="flex items-center gap-3">
                   <img
-                    src={avatarSrc(request.recipient.avatarId)}
+                    src={avatarSrc(request.recipient.avatarId, request.recipient.avatarUrl)}
                     className="h-12 w-12 rounded-full object-cover ring-2 ring-violet-500"
                   />
                   <p className="font-semibold">
@@ -233,7 +233,7 @@ export default function FriendsPage() {
             className="flex flex-col items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-4"
           >
             <img
-              src={avatarSrc(friend.avatarId)}
+              src={avatarSrc(friend.avatarId, friend.avatarUrl)}
               className={`h-20 w-20 rounded-full object-cover ring-2 ${online[friend.id] ? "ring-lime-300" : "ring-violet-500"}`}
             />
             <p className="font-semibold">{friend.displayName}</p>

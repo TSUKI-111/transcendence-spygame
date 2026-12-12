@@ -9,6 +9,6 @@ import a8 from "./assets/avatars/avatar-08.png";
 
 export const AVATARS: Record<number, string> = { 1: a1, 2: a2, 3: a3 , 4: a4, 5: a5, 6: a6, 7: a7, 8: a8,};
 
-export function avatarSrc(id: number | null | undefined): string {
-  return (id != null && AVATARS[id]) || a1;
+export function avatarSrc(id: number | null | undefined, url?: string | null): string {
+  return url || (id != null && AVATARS[id]) || a1;
 }
