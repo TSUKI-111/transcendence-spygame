@@ -37,7 +37,7 @@ export class RoomEventsPublisher {
     });
   }
 
-  publishGameStarted(payload: RoomGameStartedPayload): void { 
+  publishGameStarted(payload: RoomGameStartedPayload): void {
     this.eventsSubject.next({
       event: 'room.game_started',
       payload,

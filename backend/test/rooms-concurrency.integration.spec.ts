@@ -254,9 +254,7 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
             roomIds.push(...createdRooms.map((room) => room.id));
           }
 
-          // 2. Supprimer d'abord les associations room-player.
-
-          // 2. Supprimer les données des jeux associés aux rooms.
+          // 2. Supprimer les données de jeu associées aux rooms.
           const games = await db.game.findMany({
             where: {
               roomId: { in: roomIds },
@@ -312,7 +310,6 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
           }
 
           // 3. Supprimer les associations room-player.
-
           for (const currentRoomId of roomIds) {
             await attemptCleanup(`roomPlayer cleanup (${currentRoomId})`, () =>
               db.roomPlayer.deleteMany({
@@ -321,7 +318,7 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
             );
           }
 
-          // 3. Supprimer les rooms avant les utilisateurs.
+          // 4. Supprimer les rooms avant les utilisateurs.
           for (const currentRoomId of roomIds) {
             await attemptCleanup(`room cleanup (${currentRoomId})`, () =>
               db.room.deleteMany({
@@ -330,7 +327,7 @@ describe('RoomsService - PostgreSQL concurrency integration', () => {
             );
           }
 
-          // 4. Supprimer uniquement les utilisateurs créés par cette fixture.
+          // 5. Supprimer uniquement les utilisateurs créés par cette fixture.
           const userIds = [
             ...fixture.candidateIds,
             ...(fixture.hostId !== undefined ? [fixture.hostId] : []),
