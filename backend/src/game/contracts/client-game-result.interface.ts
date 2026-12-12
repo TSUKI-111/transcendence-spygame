@@ -15,7 +15,7 @@ export type ClientGameResult =
             gameId: string;
             status: "TERMINATED";
             winner: null;
-            reason: "SPY_DEPARTED" | "INSUFFICIENT_PLAYERS";
+            reason: "SPY_DEPARTED" | "INSUFFICIENT_PLAYERS" | "INTERNAL_ERROR";
             endedAt: string;
             revelation: null;
         };
