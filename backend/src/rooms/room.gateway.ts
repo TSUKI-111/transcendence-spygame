@@ -1,3 +1,6 @@
+// ============================================================================
+// NestJS
+// ============================================================================
 import { ForbiddenException, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
@@ -8,17 +11,35 @@ import {
   WsException,
 } from '@nestjs/websockets';
 
+// ============================================================================
+// Socket.IO and RxJS
+// ============================================================================
 import type { Server, Socket } from 'socket.io';
 import type { Subscription } from 'rxjs';
-import { SocketServerRef } from './socket-server-ref.service.js';
-import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
-import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
-import { RoomEventsPublisher } from './events/room-events.publisher.js';
-import type { RoomPlayerLeftPayload } from './events/room-events.types.js';
-import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
-import { RoomsService } from './rooms.service.js';
+
+// ============================================================================
+// M1 - Game module
+// ============================================================================
 import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
 
+// ============================================================================
+// Authentication
+// ============================================================================
+import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
+import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
+
+// ============================================================================
+// M4 - Rooms module
+// ============================================================================
+import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
+import { RoomEventsPublisher } from './events/room-events.publisher.js';
+import type { RoomPlayerLeftPayload } from './events/room-events.types.js';
+import { RoomsService } from './rooms.service.js';
+import { SocketServerRef } from './socket-server-ref.service.js';
+
+// ============================================================================
+// ROOM GATEWAY
+// ============================================================================
 @WebSocketGateway({
   cors: {
     origin: process.env.APP_ORIGIN,
@@ -26,6 +47,9 @@ import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.se
   },
 })
 export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
+  // --------------------------------------------------------------------------
+  // Dependencies and internal state
+  // --------------------------------------------------------------------------
   private subscription?: Subscription;
   private readonly logger = new Logger(RoomGateway.name);
 
@@ -34,12 +58,16 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly roomsService: RoomsService,
     private readonly wsAuth: WsSessionAuthService,
     private readonly socketServerRef: SocketServerRef,
-
     private readonly gamePresenceLifecycleService: GamePresenceLifecycleService,
   ) {}
 
+  // ==========================================================================
+  // 1. GATEWAY LIFECYCLE AND EVENT SUBSCRIPTIONS
+  // ==========================================================================
+
   afterInit(server: Server): void {
     this.socketServerRef.set(server);
+
     // M2: authenticate every Socket.IO connection using its session cookie.
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
@@ -67,20 +95,13 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     );
   }
 
-  private async removeDepartedPlayerSockets(
-    server: Server,
-    payload: RoomPlayerLeftPayload,
-  ): Promise<void> {
-    const sockets = await server.in(payload.roomId).fetchSockets();
-    const departingSockets = sockets.filter((socket) => {
-      const user = socket.data.user as AuthenticatedUser | undefined;
-      return user?.id === payload.playerId;
-    });
-
-    await Promise.all(
-      departingSockets.map(async (socket) => socket.leave(payload.roomId)),
-    );
+  onModuleDestroy(): void {
+    this.subscription?.unsubscribe();
   }
+
+  // ==========================================================================
+  // 2. SOCKET ROOM MEMBERSHIP
+  // ==========================================================================
 
   @SubscribeMessage('room.join')
   async handleJoinRoom(
@@ -106,17 +127,37 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     }
 
     await client.join(dto.roomId);
+
     try {
-      await this.gamePresenceLifecycleService.reconnectFromRoom(client,dto.roomId,user.id,);
+      await this.gamePresenceLifecycleService.reconnectFromRoom(
+        client,
+        dto.roomId,
+        user.id,
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        `Game presence restoration failed for user ${user.id} in room ${dto.roomId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
-    catch (error) {
-    this.logger.error(
-      `Game presence restoration failed for user ${user.id} in room ${dto.roomId}`,
-      error instanceof Error ? error.stack : String(error),
-    );}
   }
 
-  onModuleDestroy(): void {
-    this.subscription?.unsubscribe();
+  // ==========================================================================
+  // 3. PRIVATE SOCKET HELPERS
+  // ==========================================================================
+
+  private async removeDepartedPlayerSockets(
+    server: Server,
+    payload: RoomPlayerLeftPayload,
+  ): Promise<void> {
+    const sockets = await server.in(payload.roomId).fetchSockets();
+    const departingSockets = sockets.filter((socket) => {
+      const user = socket.data.user as AuthenticatedUser | undefined;
+      return user?.id === payload.playerId;
+    });
+
+    await Promise.all(
+      departingSockets.map(async (socket) => socket.leave(payload.roomId)),
+    );
   }
 }

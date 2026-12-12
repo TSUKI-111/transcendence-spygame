@@ -1,22 +1,24 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Test, TestingModule } from '@nestjs/testing';
-import { RoomsService } from '../rooms/rooms.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { CreateRoomDto } from './dto/create-room.dto.js';
-import { hashInviteCode } from './invite-code.js';
 import {
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
-  ForbiddenException,
 } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { GameEventsService } from '../game/game-events.service.js';
+import { GameService } from '../game/game.service.js';
+import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
+import { RoomsService } from '../rooms/rooms.service.js';
+import { CreateRoomDto } from './dto/create-room.dto.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import type { RoomEvent } from './events/room-events.types.js';
-import { GameService } from '../game/game.service.js';
-import { GameEventsService } from '../game/game-events.service.js';
-import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
+import { hashInviteCode } from './invite-code.js';
 
+// Shared setup: Prisma transaction mocks and module dependencies.
 describe('RoomsService', () => {
   let roomsService: RoomsService;
   let findManyMock: ReturnType<typeof vi.fn>;
@@ -186,6 +188,9 @@ describe('RoomsService', () => {
       moduleRef.get<RoomEventsPublisher>(RoomEventsPublisher);
     gameEventsService = moduleRef.get<GameEventsService>(GameEventsService);
   });
+  // ---------------------------------------------------------------------------
+  // 1. Module lifecycle and game-event subscription
+  // ---------------------------------------------------------------------------
   describe('game events subscription', () => {
     const result: GameFinalResult = {
       gameId: '00000000-0000-4000-8000-000000000099',
@@ -232,6 +237,9 @@ describe('RoomsService', () => {
       expect(onGameEndedSpy).not.toHaveBeenCalled();
     });
   });
+  // ---------------------------------------------------------------------------
+  // 2. Public room queries
+  // ---------------------------------------------------------------------------
   describe('findAll', () => {
     it('should return public rooms', async () => {
       const publicRooms = [
@@ -455,6 +463,9 @@ describe('RoomsService', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 3. Room creation
+  // ---------------------------------------------------------------------------
   describe('createRoom', () => {
     it('should create a public room', async () => {
       const dto: CreateRoomDto = {
@@ -592,6 +603,9 @@ describe('RoomsService', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 4. Room details and private-room access control
+  // ---------------------------------------------------------------------------
   describe('findOne', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const userId = 42;
@@ -674,6 +688,9 @@ describe('RoomsService', () => {
       expect(result).not.toHaveProperty('players.user');
     });
   });
+  // ---------------------------------------------------------------------------
+  // 5. Public room membership
+  // ---------------------------------------------------------------------------
   describe('joinRoom', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const userId = 42;
@@ -946,6 +963,9 @@ describe('RoomsService', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 6. Private room membership through invitation codes
+  // ---------------------------------------------------------------------------
   describe('joinByInviteCode', () => {
     const inviteCode = 'ABCD2345';
     const hashedCode = hashInviteCode(inviteCode);
@@ -1204,6 +1224,9 @@ describe('RoomsService', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 7. Game start workflow
+  // ---------------------------------------------------------------------------
   describe('startRoom', () => {
     const roomId = '00000000-0000-4000-8000-000000000001';
     const hostId = 1;
@@ -1394,6 +1417,9 @@ describe('RoomsService', () => {
       }
     });
   });
+  // ---------------------------------------------------------------------------
+  // 8. Room departure, host transfer, and cleanup
+  // ---------------------------------------------------------------------------
   describe('leaveRoom', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const hostId = 10;
@@ -1879,6 +1905,9 @@ describe('RoomsService', () => {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 9. Game completion and terminal cleanup
+  // ---------------------------------------------------------------------------
   describe('onGameEnded', () => {
     const roomId = '550e8400-e29b-41d4-a716-446655440000';
     const gameId = '00000000-0000-4000-8000-000000000099';

@@ -4,11 +4,13 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+
+import { ChatChannel } from '../../generated/prisma/client.js';
 import { ChatGateway } from './chat.gateway.js';
 import { ChatService } from './chat.service.js';
-import { ChatChannel } from '../../generated/prisma/client.js';
 
 describe('ChatGateway', () => {
+  // Shared test fixtures.
   const roomId = '00000000-0000-4000-8000-000000000001';
 
   const message = {
@@ -51,10 +53,10 @@ describe('ChatGateway', () => {
     chatService.getMessageHistory.mockResolvedValue([message]);
 
     gateway = new ChatGateway(chatService as unknown as ChatService);
-
     gateway.server = server as never;
   });
 
+  // Message sending and room broadcasting.
   describe('handleSendMessage', () => {
     it('should send a message and broadcast it to the room', async () => {
       await gateway.handleSendMessage(
@@ -63,11 +65,8 @@ describe('ChatGateway', () => {
       );
 
       expect(chatService.sendMessage).toHaveBeenCalledWith(roomId, 7, 'Hello');
-
       expect(server.to).toHaveBeenCalledWith(roomId);
-
       expect(roomEmitter.emit).toHaveBeenCalledWith('chat.message', message);
-
       expect(client.emit).not.toHaveBeenCalled();
     });
 
@@ -85,7 +84,6 @@ describe('ChatGateway', () => {
         code: 'ROOM_NOT_FOUND',
         message: 'Room not found',
       });
-
       expect(roomEmitter.emit).not.toHaveBeenCalled();
     });
 
@@ -103,7 +101,6 @@ describe('ChatGateway', () => {
         code: 'ROOM_ACCESS_DENIED',
         message: 'You are not a member of this room',
       });
-
       expect(roomEmitter.emit).not.toHaveBeenCalled();
     });
 
@@ -164,7 +161,6 @@ describe('ChatGateway', () => {
       );
 
       expect(chatService.sendMessage).not.toHaveBeenCalled();
-
       expect(unauthenticatedClient.emit).toHaveBeenCalledWith(
         'chat.error',
         expect.objectContaining({
@@ -177,29 +173,28 @@ describe('ChatGateway', () => {
       chatService.sendMessage.mockRejectedValueOnce(
         new ForbiddenException('Chat is not available to this player'),
       );
-    
+
       await gateway.handleSendMessage(
         { roomId, content: 'Hello' },
         client as never,
       );
-    
+
       expect(client.emit).toHaveBeenCalledWith('chat.error', {
         code: 'CHAT_NOT_AVAILABLE',
         message: 'Chat is not available during this game phase',
       });
-    
+
       // A rejected message must never be broadcast to the room.
       expect(roomEmitter.emit).not.toHaveBeenCalled();
     });
-
   });
 
+  // History delivery to the requesting client.
   describe('handleGetHistory', () => {
     it('should send chat history to the requesting client', async () => {
       await gateway.handleGetHistory({ roomId }, client as never);
 
       expect(chatService.getMessageHistory).toHaveBeenCalledWith(roomId, 7);
-
       expect(client.emit).toHaveBeenCalledWith('chat.history', {
         roomId,
         messages: [message],

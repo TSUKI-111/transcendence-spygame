@@ -1,15 +1,13 @@
 import { randomBytes } from 'node:crypto';
 
-import { beforeAll, afterAll, describe, it, expect } from 'vitest';
-
 import { NotFoundException } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { PrismaService } from '../src/prisma/prisma.service.js';
-
-import { RoomsService } from '../src/rooms/rooms.service.js';
-import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
-import { GameService } from '../src/game/game.service.js';
 import { GameEventsService } from '../src/game/game-events.service.js';
+import { GameService } from '../src/game/game.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
+import { RoomsService } from '../src/rooms/rooms.service.js';
 
 const TEST_DATABASE_NAME = 'transcendence_test';
 
@@ -70,6 +68,7 @@ describe('RoomsService - Leave room integration', () => {
       gameEventsService,
     );
   });
+
   it('should remove a normal player from a WAITING room', async () => {
     const db = prisma;
     const service = roomsService;
@@ -169,6 +168,7 @@ describe('RoomsService - Leave room integration', () => {
 
     expect(updatedRoom?.hostId).toBe(host.id);
   });
+
   it('should transfer host to the oldest remaining player', async () => {
     const db = prisma;
     const service = roomsService;
@@ -257,6 +257,7 @@ describe('RoomsService - Leave room integration', () => {
 
     expect(remainingPlayers).toBe(2);
   });
+
   it('should delete room when the last player leaves', async () => {
     const db = prisma;
     const service = roomsService;
@@ -528,6 +529,7 @@ describe('RoomsService - Leave room integration', () => {
 
     expect(remainingPlayers).toBe(1);
   });
+
   it('should handle two simultaneous departures correctly', async () => {
     const db = prisma;
     const service = roomsService;
@@ -620,10 +622,13 @@ describe('RoomsService - Leave room integration', () => {
     expect(updatedRoom).not.toBeNull();
     expect(updatedRoom?.hostId).toBe(host.id);
   });
+
   afterAll(async () => {
     const db = prisma;
 
-    if (!db) return;
+    if (!db) {
+      return;
+    }
 
     try {
       if (databaseConnected) {
