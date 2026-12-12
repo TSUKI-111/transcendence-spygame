@@ -1929,7 +1929,14 @@ describe('RoomsService', () => {
       endedAt: '2026-12-08T12:00:00.000Z',
     };
 
-    it('publishes room.finished and cleans up the terminal game and room', async () => {
+    const technicalResult: GameFinalResult = {
+      ...result,
+      status: 'TERMINATED',
+      winner: null,
+      reason: 'INTERNAL_ERROR',
+    };
+
+    it.each([result, technicalResult])('publishes room.finished and cleans up the terminal game and room: $status', async (finalResult) => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
       roomPlayerCountMock.mockResolvedValue(0);
       queryRawMock.mockResolvedValue([{ id: roomId }]);
@@ -1939,7 +1946,7 @@ describe('RoomsService', () => {
 
       txGameFindUniqueMock.mockResolvedValue({
         id: gameId,
-        phase: 'FINISHED',
+        phase: finalResult.status,
         roomId,
       });
 
@@ -1947,7 +1954,7 @@ describe('RoomsService', () => {
 
       const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
       const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
-      await roomsService.onGameEnded(result);
+      await roomsService.onGameEnded(finalResult);
 
       expect(gameDeletedSpy).toHaveBeenCalledWith({
         name: 'game.deleted',
@@ -1967,10 +1974,10 @@ describe('RoomsService', () => {
       expect(publishSpy).toHaveBeenCalledWith({
         roomId,
         gameId,
-        status: 'FINISHED',
-        winner: 'DETECTIVES',
-        reason: null,
-        endedAt: result.endedAt,
+        status: finalResult.status,
+        winner: finalResult.winner,
+        reason: finalResult.reason,
+        endedAt: finalResult.endedAt,
       });
 
       expect(voteDeleteManyMock).toHaveBeenCalledWith({
@@ -2027,20 +2034,20 @@ describe('RoomsService', () => {
       );
     });
 
-    it('preserves the terminal game while room players remain', async () => {
+    it.each([result, technicalResult])('preserves the terminal game while room players remain: $status', async (finalResult) => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
       queryRawMock.mockResolvedValue([{ id: roomId }]);
       roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
 
       txGameFindUniqueMock.mockResolvedValue({
         id: gameId,
-        phase: 'FINISHED',
+        phase: finalResult.status,
         roomId,
       });
 
       roomPlayerCountMock.mockResolvedValue(2);
 
-      await roomsService.onGameEnded(result);
+      await roomsService.onGameEnded(finalResult);
 
       expect(roomPlayerCountMock).toHaveBeenCalledWith({
         where: { roomId },
