@@ -43,6 +43,7 @@ export default function RoomsPage() {
 
   async function handleCreate(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
+    setCreateError(null);
     try {
       const res = await fetch("/api/rooms", {
         method: "POST",
@@ -59,6 +60,8 @@ export default function RoomsPage() {
         if (res.status === 400) setCreateError("Room name must be 3 to 30 characters");
         if (res.status === 409) {
           setCreateError("You are already in a an active room");
+        } else if (res.status !== 400) {
+          setCreateError("Could not create the room");
         }
         return;
       }
@@ -66,7 +69,9 @@ export default function RoomsPage() {
       navigate(`/lobby/${room.room.id}`, {
         state: { inviteCode: room.inviteCode },
       });
-    } catch {}
+    } catch {
+      setCreateError("Could not reach the server");
+    }
   }
 
   async function handleJoin(e: SubmitEvent<HTMLFormElement>) {

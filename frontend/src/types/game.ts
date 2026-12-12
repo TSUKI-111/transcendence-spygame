@@ -20,6 +20,7 @@ export type RoomPlayer = {
   id: number;
   displayName: string;
   avatarId: number | null;
+  avatarUrl: string | null;
 };
 
 export type GamePlayerView = RoomPlayer & {
