@@ -255,10 +255,14 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       },
     });
 
-    return rooms.map(({ players, ...room }) => ({
-      ...room,
-      playersCount: players.length,
-    }));
+    return rooms
+      .filter(({ players, maxPlayers }) => {
+        return players.length < maxPlayers;
+      })
+      .map(({ players, ...room }) => ({
+        ...room,
+        playersCount: players.length,
+      }));
   }
 
   async findOne(id: string, userId: number) {
@@ -285,6 +289,11 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
                 avatarUrl: true,
               },
             },
+          },
+        },
+        game: {
+          select: {
+            id: true,
           },
         },
         maxPlayers: true,
@@ -317,10 +326,13 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
     const players = room.players.map(({ user }) => user);
 
+    const { game, ...roomData } = room;
+
     return {
-      ...room,
+      ...roomData,
       players,
       playersCount: players.length,
+      ...(room.status === 'IN_GAME' && game ? { gameId: game.id } : {}),
     };
   }
 
@@ -330,7 +342,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
   async joinRoom(roomId: string, userId: number) {
     try {
-      const updateRoom = await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const lockedRoom = await tx.$queryRaw<
           { id: string }[]
         >`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
@@ -340,9 +352,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         }
 
         const room = await tx.room.findUnique({
-          where: {
-            id: roomId,
-          },
+          where: { id: roomId },
         });
 
         if (!room) {
@@ -359,10 +369,16 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
         return this.addPlayerToRoom(tx, roomId, userId, room.maxPlayers);
       });
+
+      await this.cleanupPreviousRoom(result.previousRoomId);
+
+      const updateRoom = result.room;
+
       if (updateRoom) {
         const joinedPlayer = updateRoom.players.find(
           ({ user }) => user.id === userId,
         );
+
         if (joinedPlayer) {
           this.roomEventPublisher.publishPlayerJoined({
             roomId,
@@ -370,6 +386,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           });
         }
       }
+
       return updateRoom;
     } catch (error: unknown) {
       this.rethrowJoinRoomError(error);
@@ -379,7 +396,8 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
   async joinByInviteCode(dtoCode: JoinRoomByCodeDto, userId: number) {
     try {
       const hash = hashInviteCode(dtoCode.inviteCode);
-      const updateRoom = await this.prisma.$transaction(async (tx) => {
+
+      const result = await this.prisma.$transaction(async (tx) => {
         const lockedRooms = await tx.$queryRaw<
           { id: string }[]
         >`SELECT id FROM rooms WHERE "inviteCode" = ${hash} FOR UPDATE`;
@@ -388,11 +406,9 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           throw new NotFoundException('Room not found');
         }
 
-        const lockedRoom = lockedRooms[0];
-
         const room = await tx.room.findUnique({
           where: {
-            id: lockedRoom.id,
+            id: lockedRooms[0].id,
           },
         });
 
@@ -410,6 +426,11 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
         return this.addPlayerToRoom(tx, room.id, userId, room.maxPlayers);
       });
+
+      await this.cleanupPreviousRoom(result.previousRoomId);
+
+      const updateRoom = result.room;
+
       if (updateRoom) {
         const joinedPlayer = updateRoom.players.find(
           ({ user }) => user.id === userId,
@@ -969,10 +990,42 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
     const userMembership = await tx.roomPlayer.findUnique({
       where: { userId },
+      select: {
+        roomId: true,
+        room: {
+          select: {
+            status: true,
+            game: {
+              select: {
+                id: true,
+                phase: true,
+              },
+            },
+          },
+        },
+      },
     });
 
+    let previousRoomId: string | undefined;
+
     if (userMembership) {
-      throw new ConflictException('You already belong to another active room');
+      const { roomId: oldRoomId, room: oldRoom } = userMembership;
+
+      const isTerminalRoom =
+        oldRoom.status === 'FINISHED' &&
+        (!oldRoom.game || this.isTerminalGamePhase(oldRoom.game.phase));
+
+      if (!isTerminalRoom) {
+        throw new ConflictException(
+          'You already belong to another active room',
+        );
+      }
+
+      await tx.roomPlayer.delete({
+        where: { userId },
+      });
+
+      previousRoomId = oldRoomId;
     }
 
     const playersCount = await tx.roomPlayer.count({
@@ -987,7 +1040,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       data: { userId, roomId },
     });
 
-    return tx.room.findUnique({
+    const joinedRoom = await tx.room.findUnique({
       where: { id: roomId },
       include: {
         players: {
@@ -1005,6 +1058,122 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         },
       },
     });
+
+    return {
+      room: joinedRoom,
+      previousRoomId,
+    };
+  }
+
+  private async cleanupPreviousRoom(roomId: string | undefined): Promise<void> {
+    if (!roomId) return;
+
+    try {
+      const previousRoom = await this.prisma.room.findUnique({
+        where: { id: roomId },
+        select: {
+          status: true,
+          game: {
+            select: {
+              id: true,
+              phase: true,
+            },
+          },
+          players: {
+            select: { userId: true },
+          },
+        },
+      });
+
+      if (!previousRoom || previousRoom.status !== 'FINISHED') {
+        return;
+      }
+
+      // Ne rien supprimer tant qu'un joueur appartient encore à la room.
+      if (previousRoom.players.length > 0) {
+        return;
+      }
+
+      if (previousRoom.game) {
+        if (!this.isTerminalGamePhase(previousRoom.game.phase)) {
+          return;
+        }
+
+        await this.cleanupTerminalGameAndRoom(previousRoom.game.id, roomId);
+
+        return;
+      }
+
+      // Room terminée sans Game associé.
+      await this.prisma.room.deleteMany({
+        where: {
+          id: roomId,
+          status: 'FINISHED',
+          players: { none: {} },
+        },
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not clean up previous room ${roomId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  async regenerateInviteCode(roomId: string, userId: number) {
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        hostId: true,
+        isPrivate: true,
+        status: true,
+      },
+    });
+
+    if (!room) {
+      throw new NotFoundException('Room not found');
+    }
+
+    if (room.hostId !== userId) {
+      throw new ForbiddenException(
+        'Only the host can regenerate the invite code',
+      );
+    }
+
+    if (!room.isPrivate) {
+      throw new ConflictException(
+        'Invite codes are only available for private rooms',
+      );
+    }
+
+    if (room.status !== 'WAITING') {
+      throw new ConflictException(
+        'Invite code cannot be regenerated after the game starts',
+      );
+    }
+
+    const inviteCode = generateInviteCode();
+    const inviteCodeHash = hashInviteCode(inviteCode);
+
+    const updated = await this.prisma.room.updateMany({
+      where: {
+        id: roomId,
+        hostId: userId,
+        isPrivate: true,
+        status: 'WAITING',
+      },
+      data: {
+        inviteCode: inviteCodeHash,
+      },
+    });
+
+    if (updated.count !== 1) {
+      throw new ConflictException('Room changed. Please try again.');
+    }
+
+    return { inviteCode };
   }
 
   // ===========================================================================
