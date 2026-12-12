@@ -41,7 +41,7 @@ import type {
 
 @WebSocketGateway({
   cors: {
-    origin: true,
+    origin: process.env.APP_ORIGIN,
     credentials: true,
   },
 })

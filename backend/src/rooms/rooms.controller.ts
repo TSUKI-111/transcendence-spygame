@@ -85,6 +85,15 @@ export class RoomsController {
     return this.roomsService.joinByInviteCode(dtoCode, req.user!.id);
   }
 
+  @Post(':id/regenerate-invite')
+  @HttpCode(HttpStatus.OK)
+  async regenerateInvite(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.roomsService.regenerateInviteCode(id, req.user!.id);
+  }
+
   @Post(':id/leave')
   @HttpCode(HttpStatus.OK)
   async leave(
