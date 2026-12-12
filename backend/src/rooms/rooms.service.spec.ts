@@ -242,6 +242,7 @@ describe('RoomsService', () => {
             id: 10,
             displayName: 'Marouan',
             avatarId: 3,
+            avatarUrl: null,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
@@ -269,6 +270,7 @@ describe('RoomsService', () => {
               id: true,
               displayName: true,
               avatarId: true,
+              avatarUrl: true,
             },
           },
           players: {
@@ -291,6 +293,7 @@ describe('RoomsService', () => {
             id: 10,
             displayName: 'Marouan',
             avatarId: 3,
+            avatarUrl: null,
           },
           maxPlayers: 8,
           status: 'WAITING',
@@ -306,7 +309,12 @@ describe('RoomsService', () => {
         {
           id: 1,
           name: 'Room Alpha',
-          host: { id: 10, displayName: 'Marouan', avatarId: 3 },
+          host: {
+            id: 10,
+            displayName: 'Marouan',
+            avatarId: 3,
+            avatarUrl: null,
+          },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
           status: 'WAITING',
@@ -316,7 +324,12 @@ describe('RoomsService', () => {
         {
           id: 2,
           name: 'Room Beta',
-          host: { id: 20, displayName: 'Yassine', avatarId: 5 },
+          host: {
+            id: 20,
+            displayName: 'Yassine',
+            avatarId: 5,
+            avatarUrl: null,
+          },
           players: [{ userId: 3 }],
           maxPlayers: 5,
           status: 'WAITING',
@@ -333,7 +346,12 @@ describe('RoomsService', () => {
         {
           id: 1,
           name: 'Room Alpha',
-          host: { id: 10, displayName: 'Marouan', avatarId: 3 },
+          host: {
+            id: 10,
+            displayName: 'Marouan',
+            avatarId: 3,
+            avatarUrl: null,
+          },
           maxPlayers: 8,
           status: 'WAITING',
           isPrivate: false,
@@ -343,7 +361,12 @@ describe('RoomsService', () => {
         {
           id: 2,
           name: 'Room Beta',
-          host: { id: 20, displayName: 'Yassine', avatarId: 5 },
+          host: {
+            id: 20,
+            displayName: 'Yassine',
+            avatarId: 5,
+            avatarUrl: null,
+          },
           maxPlayers: 5,
           status: 'WAITING',
           isPrivate: false,
@@ -368,6 +391,12 @@ describe('RoomsService', () => {
           name: 'Room publique',
           isPrivate: false,
           players: [{ userId: 1 }],
+          host: {
+            id: 10,
+            displayName: 'Marouan',
+            avatarId: 3,
+            avatarUrl: null,
+          },
         },
       ];
 
@@ -390,6 +419,7 @@ describe('RoomsService', () => {
             id: 10,
             displayName: 'Marouan',
             avatarId: 3,
+            avatarUrl: null,
           },
           players: [{ userId: 1 }, { userId: 2 }],
           maxPlayers: 8,
@@ -943,6 +973,7 @@ describe('RoomsService', () => {
             username: 'testuser',
             displayName: 'Test User',
             avatarId: 5,
+            avatarUrl: null,
           },
         },
       ],
@@ -992,16 +1023,6 @@ describe('RoomsService', () => {
           avatarUrl: null,
         },
       });
-      expect(publishJoinedSpy).toHaveBeenCalledWith({
-        roomId,
-        player: {
-          id: userId,
-          username: 'testuser',
-          displayName: 'Test User',
-          avatarId: null,
-          avatarUrl: 'avatar.png',
-        },
-      });
 
       expect(txMock.$queryRaw).toHaveBeenCalledTimes(1);
 
@@ -1013,6 +1034,43 @@ describe('RoomsService', () => {
       });
 
       expect(transactionMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('should publish the custom avatar URL when joining with an invite code', async () => {
+      const publishJoinedSpy = vi.spyOn(
+        roomEventsPublisher,
+        'publishPlayerJoined',
+      );
+
+      const roomWithCustomAvatar = {
+        ...updatedRoom,
+        players: updatedRoom.players.map((player) => ({
+          ...player,
+          user: {
+            ...player.user,
+            avatarUrl: 'avatar.png',
+          },
+        })),
+      };
+
+      txMock.room.findUnique
+        .mockReset()
+        .mockResolvedValueOnce(privateRoom)
+        .mockResolvedValueOnce(roomWithCustomAvatar);
+
+      await roomsService.joinByInviteCode({ inviteCode }, userId);
+
+      expect(publishJoinedSpy).toHaveBeenCalledTimes(1);
+      expect(publishJoinedSpy).toHaveBeenCalledWith({
+        roomId,
+        player: {
+          id: userId,
+          username: 'testuser',
+          displayName: 'Test User',
+          avatarId: 5,
+          avatarUrl: 'avatar.png',
+        },
+      });
     });
 
     // 2. Invalid invite code
