@@ -77,6 +77,10 @@ export function useGame(
         setFinalResult(s.finalResult);
         setClues(s.clues.map((c) => ({ ...c, roomId: roomId! })));
         for (const p of s.players) {
+          setOffline((prev) => ({
+            ...prev,
+            [p.userId]: p.connectionStatus === "DISCONNECTED",
+          }));
           const status = p.participationStatus;
           if (status !== "ACTIVE") {
             setOutStatus((prev) => ({ ...prev, [p.userId]: status }));
