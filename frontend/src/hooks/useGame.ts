@@ -71,6 +71,7 @@ export function useGame(
           setLoadError(res.error.message);
           return;
         }
+        setLoadError(null);
         const s = res.state;
         setMyState(s);
         setFinalResult(s.finalResult);
