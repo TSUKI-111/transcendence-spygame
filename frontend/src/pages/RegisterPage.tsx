@@ -94,13 +94,9 @@ export default function RegisterPage() {
       }
 
       const data = await response.json();
-      if (response.status === 409) {
-        setError("Username or email already used");
-      } else {
-        setError(
-          Array.isArray(data.message) ? data.message.join(", ") : data.message,
-        );
-      }
+      setError(
+        Array.isArray(data.message) ? data.message.join(", ") : data.message,
+      );
     } catch {
       setError("Could not reach the server");
     } finally {
@@ -155,6 +151,11 @@ export default function RegisterPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="username"
+                required
+                minLength={3}
+                maxLength={30}
+                pattern="[a-zA-Z0-9_]+"
+                title="Letters, numbers and underscores only"
                 className="w-full bg-transparent outline-none"
               />
             </div>
@@ -165,6 +166,9 @@ export default function RegisterPage() {
                 value={displayname}
                 onChange={(e) => setDisplayname(e.target.value)}
                 placeholder="displayname"
+                required
+                minLength={3}
+                maxLength={20}
                 className="w-full bg-transparent outline-none"
               />
             </div>
@@ -175,6 +179,8 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setMail(e.target.value)}
                 placeholder="email address"
+                required
+                maxLength={254}
                 className="w-full bg-transparent outline-none"
               />
             </div>
@@ -187,9 +193,13 @@ export default function RegisterPage() {
                 value={pass1}
                 onChange={(e) => setPass1(e.target.value)}
                 placeholder="password"
+                required
+                minLength={15}
+                maxLength={128}
                 className="w-full bg-transparent outline-none"
               />
             </div>
+            <p className="text-sm text-slate-300">At least 15 characters</p>
             <div
               className={`flex items-center gap-2 rounded border bg-slate-950 p-2 ${error ? "border-red-500" : "border-violet-500/40 focus-within:border-lime-300"}`}
             >
@@ -199,6 +209,7 @@ export default function RegisterPage() {
                 value={pass2}
                 onChange={(e) => setPass2(e.target.value)}
                 placeholder="confirm password"
+                required
                 className="w-full bg-transparent outline-none"
               />
             </div>
