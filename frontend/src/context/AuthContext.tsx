@@ -28,11 +28,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       setUser(data);
       localStorage.setItem("authUser", String(data.id));
+    } else if (res.status !== 401) {
+      throw new Error("Server unavailable");
     }
   }
 
   useEffect(() => {
-    loadUser().finally(() => setLoading(false));
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+
+    function check() {
+      loadUser()
+        .then(() => setLoading(false))
+        .catch(() => {
+          if (!stopped) timer = setTimeout(check, 2000);
+        });
+    }
+
+    check();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
