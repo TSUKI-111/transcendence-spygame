@@ -35,13 +35,19 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
     function onErrorReceived(payload: chatError) {
       setError(payload.message);
     }
+    function loadHistory() {
+      socket.emit("chat.get_history", { roomId });
+    }
+
+    socket.on("connect", loadHistory);
     socket.on("chat.message", onMessageReceived);
     socket.on("chat.history", onHistoryReceived);
     socket.on("chat.error", onErrorReceived);
 
-    socket.emit("chat.get_history", { roomId });
+    loadHistory();
 
     return () => {
+      socket.off("connect", loadHistory);
       socket.off("chat.message", onMessageReceived);
       socket.off("chat.history", onHistoryReceived);
       socket.off("chat.error", onErrorReceived);
@@ -115,6 +121,7 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
           value={cont}
           onChange={(e) => setCont(e.target.value)}
           maxLength={300}
+          required
           placeholder="Message squad..."
           className="h-11 min-w-0 flex-1 rounded-lg border border-violet-500/40 bg-slate-950 px-3 text-sm focus:border-lime-300 focus:outline-none"
         />
