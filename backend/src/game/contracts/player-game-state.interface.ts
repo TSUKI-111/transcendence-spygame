@@ -8,6 +8,9 @@ export type GameRole = "SPY" | "DETECTIVE";
 export interface PublicGamePlayer
 {
 	userId: number;
+	displayName: string;
+	avatarId: number | null;
+	avatarUrl: string | null;
 	participationStatus: "ACTIVE" | "ELIMINATED" | "DEPARTED";
 	connectionStatus: "CONNECTED" | "DISCONNECTED";
 }
