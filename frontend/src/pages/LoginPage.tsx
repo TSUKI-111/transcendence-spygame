@@ -90,6 +90,8 @@ export default function LoginPage() {
               <input
                 type="email"
                 placeholder="Email"
+                required
+                maxLength={254}
                 value={email}
                 onChange={(e) => setMail(e.target.value)}
                 className="w-full bg-transparent outline-none"
@@ -102,6 +104,8 @@ export default function LoginPage() {
               <input
                 type="password"
                 placeholder="Password"
+                required
+                maxLength={128}
                 value={password}
                 onChange={(e) => setPass(e.target.value)}
                 className="w-full bg-transparent outline-none"
