@@ -155,6 +155,8 @@ export default function ProfilePage() {
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={20}
+            required
+            minLength={3}
             className="h-11 min-w-0 rounded-lg border border-violet-500/40 bg-slate-950 px-3 focus:border-lime-300 focus:outline-none"
           />
           {error && <p className="text-sm text-red-400">{error}</p>}

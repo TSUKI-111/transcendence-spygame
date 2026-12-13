@@ -100,6 +100,7 @@ export default function ClueScreen({
               onChange={(e) => setTyped(e.target.value)}
               disabled={!!myClue || !!me.out}
               maxLength={100}
+              required
               placeholder="Type a single word (e.g. tide)"
               className="h-12 rounded-lg border border-slate-800 bg-slate-950/70 px-4 placeholder:text-slate-500 focus:border-lime-300 focus:outline-none focus:ring-1 focus:ring-lime-300 disabled:opacity-40"
             />
