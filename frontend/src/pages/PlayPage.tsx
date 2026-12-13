@@ -223,6 +223,10 @@ export default function RoomsPage() {
                   type="text"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
+                  required
+                  maxLength={8}
+                  pattern="[A-HJ-NP-Za-hj-np-z2-9]{8}"
+                  title="8 characters, as shown in the invite code"
                   className="h-11 rounded-lg border bg-slate-950 border-violet-500/40 focus:border-lime-300 focus:ring-1 focus:ring-lime-300 px-3"
                 ></input>
               </div>

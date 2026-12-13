@@ -126,6 +126,11 @@ export default function FriendsPage() {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Search a player by username..."
+            required
+            minLength={3}
+            maxLength={30}
+            pattern="[a-zA-Z0-9_]+"
+            title="Letters, numbers and underscores only"
             className="h-11 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3"
           />
           <button

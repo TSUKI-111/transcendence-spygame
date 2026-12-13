@@ -6,3 +6,11 @@ export const socket = io({
   transports: ["websocket"],
 });
 
+let retry: ReturnType<typeof setTimeout>;
+
+socket.on("connect_error", () => {
+  if (socket.active) return;
+  clearTimeout(retry);
+  retry = setTimeout(() => socket.connect(), 5000);
+});
+
