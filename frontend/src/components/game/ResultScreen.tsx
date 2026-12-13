@@ -46,7 +46,9 @@ export default function ResultScreen({
             <p className="text-slate-300">
               {result.reason === "SPY_DEPARTED"
                 ? "The Spy left the game."
-                : "Not enough players were left to continue."}
+                : result.reason === "INTERNAL_ERROR"
+                  ? "The game was terminated due to a technical error."
+                  : "Not enough players were left to continue."}
             </p>
           </>
         )}
