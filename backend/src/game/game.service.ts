@@ -1383,19 +1383,30 @@ export class GameService
 		return this.getPlayerState(gameId, userId);
 	}
 
-	async leaveGame(gameId: string, userId: number, nowMs: number = Date.now()): Promise<LeaveGameResult>
+	async leaveGame(gameId: string, userId: number, nowMs?: number): Promise<LeaveGameResult>
 	{
 		// Validate input
-		if (typeof gameId !== "string" || gameId.trim() === "" || !Number.isSafeInteger(userId) || userId <= 0 || !Number.isFinite(nowMs) || Number.isNaN(new Date(nowMs).getTime()))
+		if (typeof gameId !== "string" || gameId.trim() === "" || !Number.isSafeInteger(userId) || userId <= 0
+			|| (nowMs !== undefined && (!Number.isFinite(nowMs) || Number.isNaN(new Date(nowMs).getTime()))))
 		{
 			throw new Error("INVALID_PLAYER_REQUEST");
 		}
 
 		// Save the departure and possible game termination together in a database transaction
-		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
+		const {discussion, resolution, ...result} = await retryOnTransactionConflict(() => this.prisma.$transaction(async (tx):
+			Promise<LeaveGameResult &
+			{
+				discussion?: {
+					roundNumber : number;
+					phaseEndsAt: string;
+				}
+				resolution?: RoundResolutionResult;
+			}> =>
 		{
 
 			await lockGame(tx, gameId);
+
+			const departureTimeMs = nowMs ?? Date.now();
 
 			const game = await tx.game.findUnique(
 			{
@@ -1407,6 +1418,8 @@ export class GameService
 				{
 					roomId: true,
 					phase: true,
+					currentRoundNumber: true,
+					phaseEndsAt: true,
 					players:
 					{
 						select:
@@ -1505,10 +1518,17 @@ export class GameService
 
 			let finalResult: GameFinalResult | null = null;
 
+			let discussion: {
+				roundNumber: number;
+				phaseEndsAt: string;
+			} | undefined;
+
+			let resolution: RoundResolutionResult | undefined;
+
 			// Terminate immediately, if required
 			if (reason !== null)
 			{
-				const endedAt = new Date(nowMs);
+				const endedAt = new Date(departureTimeMs);
 
 				const updatedGame = await tx.game.updateMany(
 				{
@@ -1542,6 +1562,133 @@ export class GameService
 					endedAt: endedAt.toISOString(),
 				};
 			}
+			else if (game.phase === "CLUE_SUBMISSION" && game.phaseEndsAt !== null && departureTimeMs < game.phaseEndsAt.getTime())
+			{
+				// Find the current round
+				const round = await tx.gameRound.findUnique(
+				{
+					where:
+					{
+						gameId_number:
+						{
+							gameId,
+							number: game.currentRoundNumber
+						}
+					},
+					select:
+					{
+						id: true,
+					}
+				});
+
+				if (round)
+				{
+					// Count active players who still need to submit a clue
+					const pendingPlayers = await tx.gamePlayer.count(
+					{
+						where:
+						{
+							gameId,
+							participationStatus: "ACTIVE",
+							clues:
+							{
+								none:
+								{
+									roundId: round.id,
+								}
+							}
+						}
+					});
+
+					if (pendingPlayers === 0)
+					{
+						const discussionDeadline = new Date((nowMs ?? Date.now()) + 90_000);
+
+						const updatedGame = await tx.game.updateMany(
+						{
+							where:
+							{
+								id: gameId,
+								phase: "CLUE_SUBMISSION",
+								currentRoundNumber: game.currentRoundNumber,
+								phaseEndsAt: game.phaseEndsAt
+							},
+							data:
+							{
+								phase: "DISCUSSION",
+								phaseEndsAt: discussionDeadline,
+							}
+						});
+
+						if (updatedGame.count !== 1)
+						{
+							throw new Error("GAME_STATE_CHANGED");
+						}
+
+						discussion =
+						{
+							roundNumber: game.currentRoundNumber,
+							phaseEndsAt: discussionDeadline.toISOString()
+						};
+					}
+				}
+			}
+			else if (game.phase === "VOTING" && game.phaseEndsAt !== null && departureTimeMs < game.phaseEndsAt.getTime())
+			{
+				// Find the current round
+				const round = await tx.gameRound.findUnique(
+				{
+					where:
+					{
+						gameId_number:
+						{
+							gameId,
+							number: game.currentRoundNumber
+						}
+					},
+					select:
+					{
+						id: true
+					}
+				});
+
+				if (round)
+				{
+					// Count active players who are not ready for resolution
+					const pendingPlayers = await tx.gamePlayer.count(
+					{
+						where:
+						{
+							gameId,
+							participationStatus: "ACTIVE",
+							OR:
+							[
+								{
+									connectionStatus: "DISCONNECTED"
+								},
+								{
+									votesCast:
+									{
+										none:
+										{
+											roundId: round.id,
+										}
+									}
+								}
+							]
+						}
+					});
+
+					// Resolve early only when everyone remaining is ready
+					if (pendingPlayers === 0)
+					{
+						resolution = await this.resolveRoundInTransaction(tx, gameId, nowMs ?? Date.now(), true);
+
+						finalResult = resolution.finalResult;
+					}
+				}
+			}
+
 
 			// Return the committed result
 			return {
@@ -1550,6 +1697,8 @@ export class GameService
 				departedUserId: userId,
 				changed: true,
 				finalResult,
+				discussion,
+				resolution
 			};
 		},
 		{
@@ -1575,14 +1724,35 @@ export class GameService
 			},
 		});
 
+		// Publish the round resolution if voting completed early
+		if (resolution)
+		{
+			await this.publishRoundResolution(resolution);
+		}
 		// Announce game termination if it occurred
-		if (result.finalResult !== null)
+		else if (result.finalResult !== null)
 		{
 			await this.events.publish(
 			{
 				name: "game.ended",
 				roomId: result.roomId,
 				payload: result.finalResult,
+			});
+		}
+		// Announce early discussion
+		else if (discussion)
+		{
+			await this.events.publish(
+			{
+				name: "game.phase_changed",
+				roomId: result.roomId,
+				payload:
+				{
+					gameId,
+					phase: "DISCUSSION",
+					roundNumber: discussion.roundNumber,
+					phaseEndsAt: discussion.phaseEndsAt
+				}
 			});
 		}
 
