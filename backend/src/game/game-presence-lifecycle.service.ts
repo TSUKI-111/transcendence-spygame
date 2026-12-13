@@ -357,7 +357,7 @@ onModuleInit(): void {
     });
   }
 
-  async reconcileStartedGameParticipants(gameId: string): Promise<void> {
+   async reconcileStartedGameParticipants(gameId: string): Promise<void> {
     const participantIds =
       await this.gameService.getGamePresenceParticipantIds(gameId);
 
@@ -378,14 +378,16 @@ onModuleInit(): void {
             : String(result.reason),
         );
       }
-      const failed = results.some(
-        (result) => result.status === 'rejected');
+    }
 
-      if (failed) {
-        throw new Error(
-          `GAME_PRESENCE_RECONCILIATION_FAILED: ${gameId}`,
-        );
-      }
+    const failed = results.some(
+      (result) => result.status === 'rejected',
+    );
+
+    if (failed) {
+      throw new Error(
+        `GAME_PRESENCE_RECONCILIATION_FAILED: ${gameId}`,
+      );
     }
   }
 

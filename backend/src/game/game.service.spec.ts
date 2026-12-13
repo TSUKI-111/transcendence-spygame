@@ -1218,15 +1218,25 @@ describe('GameService', () => {
   });
 
   it('resolves voting when its deadline expires', async () => {
-    const { gameId } = mockRoundResolution([11, 11, 12]);
-    prismaMock.game.findUnique.mockResolvedValueOnce({
+    txMock.game.findUnique.mockResolvedValueOnce({
       phase: 'VOTING',
+      currentRoundNumber: 1,
       phaseEndsAt: dbDeadline,
     });
+  
+    const { gameId } = mockRoundResolution([11, 11, 12]);
+  
+    prismaMock.game.findUnique.mockResolvedValueOnce({
+      phase: 'VOTING',
+      currentRoundNumber: 1,
+      phaseEndsAt: dbDeadline,
+    });
+  
     const changed = await service.advancePhaseIfExpired(
       gameId,
-      dbDeadline.getTime()
+      dbDeadline.getTime(),
     );
+  
     expect(changed).toBe(true);
     expect(txMock.gameRound.update).toHaveBeenCalledTimes(1);
   });
@@ -1261,6 +1271,7 @@ describe('GameService', () => {
       where: {
         id: gameId,
         phase: 'CLUE_SUBMISSION',
+        currentRoundNumber: 1,
         phaseEndsAt: dbDeadline,
       },
       data: {
@@ -1312,6 +1323,7 @@ describe('GameService', () => {
       where: {
         id: gameId,
         phase: 'DISCUSSION',
+        currentRoundNumber: 1,
         phaseEndsAt: dbDeadline,
       },
       data: {
@@ -1764,7 +1776,10 @@ describe('GameService', () => {
         1,
         dbDeadline.getTime() - 10_000,
       ),
-    ).rejects.toEqual(databaseError);
+    ).rejects.toMatchObject({
+      message: 'NEXT_ROUND_CONFLICT',
+      cause: databaseError,
+    });
 
     expect(eventsMock.publish).not.toHaveBeenCalled();
   });

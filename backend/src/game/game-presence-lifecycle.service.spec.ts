@@ -4,6 +4,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { GamePresenceService } from './game-presence.service.js';
 import { GamePresenceLifecycleService } from './game-presence-lifecycle.service.js';
 import type { GameService } from './game.service.js';
+import { Logger } from '@nestjs/common';
 import { GameEventsService } from './game-events.service.js';
 
 describe('GamePresenceLifecycleService', () => {
@@ -1893,6 +1894,51 @@ it('does not retain terminal state when game.deleted is published during game.en
   expect(terminalGames.has('game-1')).toBe(false);
 
   lifecycle.onModuleDestroy();
+});
+
+it('logs every participant reconciliation failure before throwing', async () => {
+  const gameService = {
+    getGamePresenceParticipantIds: vi.fn()
+      .mockResolvedValue([42, 55, 77]),
+
+    markDisconnected: vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('PLAYER_55_FAILED'))
+      .mockRejectedValueOnce(new Error('PLAYER_77_FAILED')),
+  };
+
+  const lifecycle = new GamePresenceLifecycleService(
+    gameService as unknown as GameService,
+    new GamePresenceService(),
+    {} as PrismaService,
+    new GameEventsService(),
+  );
+
+  const errorSpy = vi
+    .spyOn(Logger.prototype, 'error')
+    .mockImplementation(() => {});
+
+  try {
+    await expect(
+      lifecycle.reconcileStartedGameParticipants('game-1'),
+    ).rejects.toThrow(
+      'GAME_PRESENCE_RECONCILIATION_FAILED: game-1',
+    );
+
+    expect(errorSpy).toHaveBeenCalledTimes(2);
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Failed to reconcile player 55 in game game-1',
+      expect.any(String),
+    );
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Failed to reconcile player 77 in game game-1',
+      expect.any(String),
+    );
+  } finally {
+    errorSpy.mockRestore();
+  }
 });
 
 
