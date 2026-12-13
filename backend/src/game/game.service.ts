@@ -203,6 +203,15 @@ export class GameService
 						role: true,
 						participationStatus: true,
 						connectionStatus: true,
+						user:
+						{
+							select:
+							{
+								displayName: true,
+								avatarId: true,
+								avatarUrl: true
+							}
+						}
 					},
 				},
 			},
@@ -352,6 +361,9 @@ export class GameService
 			players: game.players.map(p => (
 			{
 				userId: p.userId,
+				displayName: p.user.displayName,
+				avatarId: p.user.avatarId,
+				avatarUrl: p.user.avatarUrl,
 				participationStatus: p.participationStatus,
 				connectionStatus: p.connectionStatus
 			})),
