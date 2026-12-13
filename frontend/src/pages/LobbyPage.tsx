@@ -96,6 +96,12 @@ export default function LobbyPage() {
 
     function joinRoom() {
       socket.emit("room.join", { roomId });
+      fetch(`/api/rooms/${roomId}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: Room | null) => {
+          if (data) setRoom(data);
+        })
+        .catch(() => {});
     }
 
     function onPlayerJoined(payload: { roomId: string; player: RoomPlayer }) {

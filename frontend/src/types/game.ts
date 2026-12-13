@@ -71,7 +71,11 @@ export type GameActionResponse =
   hasSubmittedVote: boolean;
   finalResult: ClientGameResult | null;
   clues: { gameId: string; roundNumber: number; userId: number; clue: string }[];
-  players: { userId: number; participationStatus: "ACTIVE" | "ELIMINATED" | "DEPARTED" }[];
+  players: {
+    userId: number;
+    participationStatus: "ACTIVE" | "ELIMINATED" | "DEPARTED";
+    connectionStatus: "CONNECTED" | "DISCONNECTED";
+  }[];
 };
 
 export type GetStateResponse =
