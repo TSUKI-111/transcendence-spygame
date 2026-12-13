@@ -16,9 +16,18 @@ import type {RoundResolutionResult} from "./contracts/round-resolution.interface
 import type {GameFinalResult} from "./contracts/game-final-result.interface.ts";
 import type {LeaveGameResult} from "./contracts/leave-game-result.interface.ts";
 import type {ClientGameResult} from "./contracts/client-game-result.interface.ts";
+import type {GamePhase} from "./contracts/game-phase.type.ts";
 
 // Predefined backend word list for the game
 const SECRET_WORDS = ["apple", "banana", "cherry", "ocean", "mountain", "river", "forest", "desert", "city", "village", "pizza", "pasta", "burger"];
+
+export interface ExpiredGameSnapshot
+{
+	id: string;
+	phase: GamePhase;
+	currentRoundNumber: number;
+	phaseEndsAt: Date | null;
+}
 
 @Injectable()
 export class GameService
@@ -276,13 +285,13 @@ export class GameService
 			},
 		});
 
-		if (!round)
+		if(!round && !(game.phase === "TERMINATED" && game.terminationReason === "INTERNAL_ERROR"))
 		{
 			throw new Error("ROUND_NOT_FOUND");
 		}
 
 		// Convert database clues into our contract
-		const clues = round.clues.map(c => (
+		const clues = (round?.clues ?? []).map(c => (
 		{
 			gameId: game.id,
 			roundNumber: game.currentRoundNumber,
@@ -311,8 +320,8 @@ export class GameService
 				revelation:
 				{
 					spyUserId: spy.userId,
-					secretWord: game.secretWord,
-				},
+					secretWord: game.secretWord
+				}
 			};
 		}
 		else if (game.phase === "TERMINATED")
@@ -329,7 +338,7 @@ export class GameService
 				winner: null,
 				reason: game.terminationReason,
 				endedAt: game.endedAt.toISOString(),
-				revelation: null,
+				revelation: null
 			};
 		}
 
@@ -344,13 +353,13 @@ export class GameService
 			{
 				userId: p.userId,
 				participationStatus: p.participationStatus,
-				connectionStatus: p.connectionStatus,
+				connectionStatus: p.connectionStatus
 			})),
 			role: player.role,
 			clues,
 			hasSubmittedClue: clues.some(c => c.userId === userId),
-			hasSubmittedVote: round.votes.length > 0,
-			finalResult,
+			hasSubmittedVote: (round?.votes.length ?? 0) > 0,
+			finalResult
 		};
 
 		// Only Detectives receive the secret word
@@ -1081,14 +1090,25 @@ export class GameService
 			// Create Round 2, Round 3, etc.
 			if (nextPhase === 'CLUE_SUBMISSION')
 			{
-				await tx.gameRound.create(
+				try
 				{
-					data:
+					await tx.gameRound.create(
 					{
-						gameId,
-						number: game.currentRoundNumber + 1,
-					},
-				});
+						data:
+						{
+							gameId,
+							number: game.currentRoundNumber + 1,
+						},
+					});
+				}
+				catch (error)
+				{
+					if (error !== null && typeof error === "object" && "code" in error && error.code === "P2002")
+					{
+						throw new Error("NEXT_ROUND_CONFLICT", {cause: error});
+					}
+					throw error;
+				}
 			}
 		}
 		
@@ -1569,6 +1589,98 @@ export class GameService
 		return result;
 	}
 
+	async terminateGameOnInternalError(expected: ExpiredGameSnapshot, nowMs: number = Date.now()): Promise<boolean>
+	{
+		const endedAt = new Date(nowMs);
+
+		// Only expired gameplay phases can be terminated
+		if (expected.phase !== "CLUE_SUBMISSION" && expected.phase !== "DISCUSSION" && expected.phase !== "VOTING")
+		{
+			return false;
+		}
+
+		if (expected.phaseEndsAt === null || Number.isNaN(endedAt.getTime()) || nowMs < expected.phaseEndsAt.getTime())
+		{
+			return false;
+		}
+
+		const result = await retryOnTransactionConflict(() => this.prisma.$transaction(async (tx): Promise<GameFinalResult | null> =>
+		{
+			await lockGame(tx, expected.id);
+
+			const game = await tx.game.findUnique(
+			{
+				where:
+				{
+					id: expected.id,
+				},
+				select:
+				{
+					roomId: true,
+				}
+			});
+
+			// The game may already been deleted
+			if (!game)
+			{
+				return null;
+			}
+
+			// Terminate only the exact expired phase
+			const updated = await tx.game.updateMany(
+			{
+				where:
+				{
+					id: expected.id,
+					phase: expected.phase,
+					currentRoundNumber: expected.currentRoundNumber,
+					phaseEndsAt: expected.phaseEndsAt
+				},
+				data:
+				{
+					phase: "TERMINATED",
+					winner: null,
+					terminationReason: "INTERNAL_ERROR",
+					phaseEndsAt: null,
+					endedAt
+				}
+			});
+
+			// The game may have progressed or recovered
+			if (updated.count !== 1)
+			{
+				return null;
+			}
+			
+			return {
+				gameId: expected.id,
+				roomId: game.roomId,
+				status: "TERMINATED",
+				winner: null,
+				reason: "INTERNAL_ERROR",
+				endedAt: endedAt.toISOString(),
+			};
+		},
+		{
+			isolationLevel: "Serializable"
+		}));
+
+		if (result === null)
+		{
+			return false;
+		}
+
+		// Publish only after successful database commit
+		await this.events.publish(
+		{
+			name: "game.ended",
+			roomId: result.roomId,
+			payload: result,
+		});
+
+		return true;
+	}
+
 	async extendDeadlineForRecovery(gameId: string, recoveryTimeMs: number) : Promise<void>
 	{
 		// Validate recovery input
@@ -1654,7 +1766,7 @@ export class GameService
 		);
 	}
 
-	async advancePhaseIfExpired(gameId: string, nowMs: number = Date.now()): Promise<boolean>
+	async advancePhaseIfExpired(gameId: string, nowMs: number = Date.now(), expected?: ExpiredGameSnapshot): Promise<boolean>
 	{
 		// Find the game
 		const game = await this.prisma.game.findUnique(
@@ -1674,7 +1786,17 @@ export class GameService
 
 		if (!game)
 		{
+			if (expected)
+			{
+				return false;
+			}
 			throw new Error("GAME_NOT_FOUND");
+		}
+
+		// Ignore an outdated timer snapshot
+		if (expected && (expected.id !== gameId || expected.phase !== game.phase || expected.currentRoundNumber !== game.currentRoundNumber || expected.phaseEndsAt?.getTime() !== game.phaseEndsAt?.getTime()))
+		{
+			return false;
 		}
 
 		// Check the deadline
@@ -1707,7 +1829,43 @@ export class GameService
 		}
 		else if (game.phase === "VOTING")
 		{
-			await this.resolveRound(gameId, nowMs);
+			const resolution = await retryOnTransactionConflict(() => this.prisma.$transaction(async tx =>
+			{
+				await lockGame(tx, gameId);
+
+		        // Verify that the expired voting phase is still current.
+				const current = await tx.game.findUnique(
+				{
+					where:
+					{
+						id: gameId,
+					},
+					select:
+					{
+						phase: true,
+						currentRoundNumber: true,
+						phaseEndsAt: true,
+					},
+				});
+
+				if (!current || current.phase !== "VOTING" || current.currentRoundNumber !== game.currentRoundNumber || current.phaseEndsAt?.getTime() !== deadlineMs)
+				{
+					return null;
+				}
+
+				return this.resolveRoundInTransaction(tx, gameId, nowMs);
+			},
+			{
+				isolationLevel: "Serializable",
+			}));
+
+			if (resolution === null)
+			{
+				return false;
+			}
+
+			await this.publishRoundResolution(resolution);
+
 			return true;
 		}
 		else
@@ -1723,12 +1881,13 @@ export class GameService
 			{
 				id: gameId,
 				phase: game.phase,
-				phaseEndsAt: game.phaseEndsAt,
+				currentRoundNumber: game.currentRoundNumber,
+				phaseEndsAt: game.phaseEndsAt
 			},
 			data:
 			{
 				phase: nextPhase,
-				phaseEndsAt: nextDeadline,
+				phaseEndsAt: nextDeadline
 			},
 		});
 
@@ -1747,7 +1906,7 @@ export class GameService
 				gameId,
 				phase: nextPhase,
 				roundNumber: game.currentRoundNumber,
-				phaseEndsAt: nextDeadline.toISOString(),
+				phaseEndsAt: nextDeadline.toISOString()
 			},
 		});
 

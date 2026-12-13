@@ -29,7 +29,20 @@ describe('GameTimerService', () => {
 
   const startupRecoveryMock = {
   recover: vi.fn(),
+  isGameRecoveryPending: vi.fn(),
 };
+
+  const expiredGame = {
+    id: 'game-1',
+    phase: 'VOTING' as const,
+    currentRoundNumber: 1,
+    phaseEndsAt: new Date('2020-01-01T12:00:00.000Z'),
+  };
+
+  const secondExpiredGame = {
+    ...expiredGame,
+    id: 'game-2',
+  };
 
   beforeEach(() => {
     prismaMock.game.findMany.mockReset();
@@ -41,6 +54,8 @@ describe('GameTimerService', () => {
     gameServiceMock.advancePhaseIfExpired
       .mockResolvedValue(true);
 
+    startupRecoveryMock.isGameRecoveryPending.mockReset();
+    startupRecoveryMock.isGameRecoveryPending.mockReturnValue(false);
     startupRecoveryMock.recover.mockReset();
     startupRecoveryMock.recover.mockResolvedValue(undefined);
 
@@ -71,6 +86,9 @@ describe('GameTimerService', () => {
 
         select: {
           id: true,
+          phase: true,
+          currentRoundNumber: true,
+          phaseEndsAt: true,
         },
 
         orderBy: {
@@ -83,8 +101,8 @@ describe('GameTimerService', () => {
 
   it('advances every expired game', async () => {
     prismaMock.game.findMany.mockResolvedValueOnce([
-      { id: 'game-1' },
-      { id: 'game-2' },
+      expiredGame,
+      secondExpiredGame,
     ]);
 
     await service.checkExpiredGames();
@@ -95,11 +113,19 @@ describe('GameTimerService', () => {
 
     expect(
       gameServiceMock.advancePhaseIfExpired
-    ).toHaveBeenCalledWith('game-1');
+    ).toHaveBeenCalledWith(
+      expiredGame.id,
+      expect.any(Number),
+      expiredGame,
+    );
 
     expect(
       gameServiceMock.advancePhaseIfExpired
-    ).toHaveBeenCalledWith('game-2');
+    ).toHaveBeenCalledWith(
+      secondExpiredGame.id,
+      expect.any(Number),
+      secondExpiredGame,
+    );
   });
 
   it('does not advance when no game is expired', async () => {
@@ -112,8 +138,8 @@ describe('GameTimerService', () => {
 
   it('continues after an individual game fails', async () => {
     prismaMock.game.findMany.mockResolvedValueOnce([
-      { id: 'game-1' },
-      { id: 'game-2' },
+      expiredGame,
+      secondExpiredGame,
     ]);
 
     gameServiceMock.advancePhaseIfExpired
