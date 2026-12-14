@@ -22,6 +22,17 @@ export class SessionService {
   async create(
     userId: number,
   ): Promise<{ token: string; expiresAt: Date }> {
+    const now = new Date();
+
+    // Remove expired sessions before creating a new authenticated session.
+    await this.prisma.session.deleteMany({
+      where: {
+        expiresAt: {
+          lte: now,
+        },
+      },
+    });
+
     const token = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
 
