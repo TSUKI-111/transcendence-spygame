@@ -369,6 +369,28 @@ The script prepares the test database, applies migrations and executes the backe
 
 Application data and test data are kept separate.
 
+## Dependency Security
+
+Backend and frontend dependencies are checked using
+`npm audit` and `npm audit --omit=dev`.
+
+Security updates are validated through Docker production
+builds, automated regression tests and functional checks.
+
+### Temporary Dependency Overrides
+
+| Dependency | Version | Reason |
+|---|---|---|
+| effect | 3.22.1 | GHSA-7589-6fvf-x4pw, via Prisma |
+| minimatch | 11.0.10 | Security advisories affecting NestJS CLI dependencies |
+
+These overrides are scoped to their respective parent
+packages in `backend/package.json`.
+
+They should be removed when upstream releases incorporate
+the necessary security patches, followed by rebuilding
+and regression testing.
+
 ## Health Checks
 
 Application health:
