@@ -27,6 +27,7 @@ import {
   AvatarStorageService,
   MAX_AVATAR_SIZE,
 } from '../src/avatars/avatar-storage.service.js';
+import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -83,7 +84,10 @@ describe('Avatar management — real API and storage', () => {
           useClass: CsrfOriginGuard,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthThrottleGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.use(cookieParser());

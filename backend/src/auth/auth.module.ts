@@ -9,9 +9,22 @@ import { SessionService } from './session.service.js';
 import { WsSessionAuthService } from './ws-session-auth.service.js';
 import { SessionConnectionsService } from './session-connections.service.js';
 import { AvatarsModule } from '../avatars/avatars.module.js';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthThrottleGuard } from './guards/auth-throttle.guard.js';
 
 @Module({
-  imports: [PrismaModule, AvatarsModule],
+  imports: [
+    PrismaModule,
+    AvatarsModule,
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 5,
+        blockDuration: 60_000,
+      },
+    ]),
+  ],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -21,6 +34,7 @@ import { AvatarsModule } from '../avatars/avatars.module.js';
     SessionService,
     WsSessionAuthService,
     SessionConnectionsService,
+    AuthThrottleGuard,
   ],
   exports: [
     RequireUserGuard,

@@ -22,6 +22,7 @@ import { GameService } from '../src/game/game.service.js';
 import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
 import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
 import { GamePresenceService } from '../src/game/game-presence.service.js';
+import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -94,7 +95,10 @@ describe('GameGateway Socket.IO E2E', () => {
           useClass: CsrfOriginGuard,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthThrottleGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     const gateway = moduleRef.get(GameGateway);
     const originalAfterInit = gateway.afterInit.bind(gateway);
