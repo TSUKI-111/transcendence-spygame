@@ -10,6 +10,7 @@ import { RoomsModule } from './rooms/rooms.module.js';
 import { GameModule } from './game/game.module.js';
 import { FriendsModule } from './friends/friends.module.js';
 import { PresenceModule } from './presence/presence.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { PresenceModule } from './presence/presence.module.js';
     GameModule,
     FriendsModule,
     PresenceModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [
