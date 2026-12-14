@@ -5,6 +5,7 @@ import { ForbiddenException, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
+  OnGatewayDisconnect,
   OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
@@ -46,12 +47,19 @@ import { SocketServerRef } from './socket-server-ref.service.js';
     credentials: true,
   },
 })
-export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
+export class RoomGateway
+  implements OnGatewayInit, OnGatewayDisconnect, OnModuleDestroy
+{
   // --------------------------------------------------------------------------
   // Dependencies and internal state
   // --------------------------------------------------------------------------
   private subscription?: Subscription;
   private readonly logger = new Logger(RoomGateway.name);
+  private readonly disconnectGracePeriodMs = 30_000;
+  private readonly disconnectTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
 
   constructor(
     private readonly roomEventsPublisher: RoomEventsPublisher,
@@ -97,6 +105,28 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.subscription?.unsubscribe();
+
+    for (const timer of this.disconnectTimers.values()) {
+      clearTimeout(timer);
+    }
+
+    this.disconnectTimers.clear();
+  }
+
+  /** Start the M4 grace period only after the user's last room socket disconnects. */
+  handleDisconnect(client: Socket): void {
+    const user = (client.data as { user?: AuthenticatedUser }).user;
+    const roomIds = (client.data as { roomIds?: unknown }).roomIds;
+
+    if (!user || !Number.isSafeInteger(user.id) || !Array.isArray(roomIds)) {
+      return;
+    }
+
+    for (const roomId of roomIds) {
+      if (typeof roomId === 'string') {
+        this.scheduleDisconnectedPlayerRemoval(roomId, user.id);
+      }
+    }
   }
 
   // ==========================================================================
@@ -108,6 +138,17 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     @MessageBody() dto: JoinSocketRoomDto,
     @ConnectedSocket() client: Socket,
   ): Promise<void> {
+    // Validate the payload at runtime as WebSocket payloads are untrusted.
+    if (
+      !dto ||
+      typeof dto.roomId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        dto.roomId,
+      )
+    ) {
+      throw new WsException('Invalid room.join payload');
+    }
+
     // The user identity comes exclusively from the authenticated session.
     const user = (client.data as { user?: AuthenticatedUser }).user;
 
@@ -115,7 +156,6 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
       throw new WsException('Authentication required');
     }
 
-    // M4: only room members are allowed to join the Socket.IO room.
     try {
       await this.roomsService.verifyPlayerMembership(dto.roomId, user.id);
     } catch (error) {
@@ -126,7 +166,17 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
       throw error;
     }
 
+    // Annuler uniquement après confirmation de l'appartenance.
+    this.clearDisconnectTimer(dto.roomId, user.id);
+
     await client.join(dto.roomId);
+
+    const socketData = client.data as { roomIds?: string[] };
+    const roomIds = socketData.roomIds ?? [];
+    if (!roomIds.includes(dto.roomId)) {
+      roomIds.push(dto.roomId);
+    }
+    socketData.roomIds = roomIds;
 
     try {
       await this.gamePresenceLifecycleService.reconnectFromRoom(
@@ -146,6 +196,79 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
   // 3. PRIVATE SOCKET HELPERS
   // ==========================================================================
 
+  private getDisconnectTimerKey(roomId: string, userId: number): string {
+    return `${roomId}:${userId}`;
+  }
+
+  private clearDisconnectTimer(roomId: string, userId: number): void {
+    const key = this.getDisconnectTimerKey(roomId, userId);
+    const timer = this.disconnectTimers.get(key);
+
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(key);
+    }
+  }
+
+  private scheduleDisconnectedPlayerRemoval(
+    roomId: string,
+    userId: number,
+  ): void {
+    const key = this.getDisconnectTimerKey(roomId, userId);
+    this.clearDisconnectTimer(roomId, userId);
+
+    // Start the timer immediately. At expiry, fetchSockets() decides whether
+    // another tab/device is still connected to this room.
+    const timer = setTimeout(() => {
+      void this.expireDisconnectGracePeriod(roomId, userId, key, timer);
+    }, this.disconnectGracePeriodMs);
+
+    this.disconnectTimers.set(key, timer);
+  }
+
+  private async expireDisconnectGracePeriod(
+    roomId: string,
+    userId: number,
+    key: string,
+    timer: ReturnType<typeof setTimeout>,
+  ): Promise<void> {
+    // A reconnect may have cancelled/replaced this timer while sockets were fetched.
+    if (this.disconnectTimers.get(key) !== timer) return;
+
+    const server = this.socketServerRef.get();
+    if (!server) {
+      this.disconnectTimers.delete(key);
+      return;
+    }
+
+    try {
+      const sockets = await server.in(roomId).fetchSockets();
+      const userStillConnected = sockets.some((socket) => {
+        const socketUser = socket.data.user as AuthenticatedUser | undefined;
+        return socketUser?.id === userId;
+      });
+
+      if (userStillConnected || this.disconnectTimers.get(key) !== timer) {
+        return;
+      }
+
+      this.disconnectTimers.delete(key);
+      await this.roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        userId,
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to remove disconnected player ${userId} from room ${roomId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    } finally {
+      if (this.disconnectTimers.get(key) === timer) {
+        this.disconnectTimers.delete(key);
+      }
+    }
+  }
+
   private async removeDepartedPlayerSockets(
     server: Server,
     payload: RoomPlayerLeftPayload,
@@ -157,7 +280,15 @@ export class RoomGateway implements OnGatewayInit, OnModuleDestroy {
     });
 
     await Promise.all(
-      departingSockets.map(async (socket) => socket.leave(payload.roomId)),
+      departingSockets.map(async (socket) => {
+        await socket.leave(payload.roomId);
+        const roomIds = (socket.data as { roomIds?: string[] }).roomIds;
+        if (Array.isArray(roomIds)) {
+          (socket.data as { roomIds?: string[] }).roomIds = roomIds.filter(
+            (roomId) => roomId !== payload.roomId,
+          );
+        }
+      }),
     );
   }
 }

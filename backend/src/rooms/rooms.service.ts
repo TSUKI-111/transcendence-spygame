@@ -280,6 +280,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           },
         },
         players: {
+          orderBy: { joinedAt: 'asc' },
           select: {
             user: {
               select: {
@@ -727,6 +728,96 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async removeDisconnectedPlayerFromWaitingRoom(
+    roomId: string,
+    userId: number,
+  ): Promise<void> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
+      `;
+
+      if (lockedRoom.length === 0) return null;
+
+      const room = await tx.room.findUnique({
+        where: { id: roomId },
+        select: {
+          id: true,
+          hostId: true,
+          status: true,
+          game: { select: { id: true } },
+        },
+      });
+
+      // Do not interfere with a game that started during the grace period.
+      if (!room || room.status !== 'WAITING' || room.game) return null;
+
+      const membership = await tx.roomPlayer.findUnique({
+        where: { roomId_userId: { roomId, userId } },
+        select: { userId: true },
+      });
+
+      if (!membership) return null;
+
+      await tx.roomPlayer.delete({
+        where: { roomId_userId: { roomId, userId } },
+      });
+
+      const remainingPlayers = await tx.roomPlayer.count({
+        where: { roomId },
+      });
+
+      if (remainingPlayers === 0) {
+        await tx.room.deleteMany({
+          where: { id: roomId, status: 'WAITING' },
+        });
+
+        return {
+          roomDeleted: true as const,
+          previousHostId: room.hostId,
+          newHostId: null,
+        };
+      }
+
+      let newHostId: number | null = null;
+      if (room.hostId === userId) {
+        const nextHost = await tx.roomPlayer.findFirst({
+          where: { roomId },
+          orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
+          select: { userId: true },
+        });
+
+        if (!nextHost) {
+          throw new Error('Host transfer failed: no remaining player found');
+        }
+
+        await tx.room.update({
+          where: { id: roomId },
+          data: { hostId: nextHost.userId },
+        });
+        newHostId = nextHost.userId;
+      }
+
+      return {
+        roomDeleted: false as const,
+        previousHostId: room.hostId,
+        newHostId,
+      };
+    });
+
+    if (!result) return;
+
+    this.roomEventPublisher.publishPlayerLeft({ roomId, playerId: userId });
+
+    if (result.newHostId !== null) {
+      this.roomEventPublisher.publishHostChanged({
+        roomId,
+        previousHostId: result.previousHostId,
+        newHostId: result.newHostId,
+      });
+    }
+  }
+
   async verifyPlayerMembership(roomId: string, userId: number): Promise<void> {
     const membership = await this.prisma.roomPlayer.findUnique({
       where: {
@@ -1044,6 +1135,7 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       where: { id: roomId },
       include: {
         players: {
+          orderBy: { joinedAt: 'asc' },
           include: {
             user: {
               select: {

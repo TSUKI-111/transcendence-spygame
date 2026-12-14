@@ -2142,4 +2142,153 @@ describe('RoomsService', () => {
       expect(roomDeleteManyMock).not.toHaveBeenCalled();
     });
   });
+
+  describe('removeDisconnectedPlayerFromWaitingRoom', () => {
+    const roomId = '550e8400-e29b-41d4-a716-446655440000';
+    const hostId = 10;
+    const playerId = 20;
+
+    beforeEach(() => {
+      queryRawMock.mockResolvedValue([{ id: roomId }]);
+
+      roomFindUniqueMock.mockResolvedValue({
+        id: roomId,
+        hostId,
+        status: 'WAITING',
+        game: null,
+      });
+
+      roomPlayerFindUniqueMock.mockResolvedValue({
+        userId: playerId,
+      });
+
+      roomPlayerCountMock.mockResolvedValue(1);
+    });
+
+    it('removes a disconnected player from a waiting room', async () => {
+      const publishSpy = vi.spyOn(roomEventsPublisher, 'publishPlayerLeft');
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        playerId,
+      );
+
+      expect(queryRawMock).toHaveBeenCalledTimes(1);
+
+      expect(roomPlayerDeleteMock).toHaveBeenCalledWith({
+        where: {
+          roomId_userId: { roomId, userId: playerId },
+        },
+      });
+
+      expect(publishSpy).toHaveBeenCalledWith({
+        roomId,
+        playerId,
+      });
+    });
+
+    it('does nothing if the room does not exist', async () => {
+      queryRawMock.mockResolvedValue([]);
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        playerId,
+      );
+
+      expect(roomPlayerDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it('does nothing if the room is in game', async () => {
+      roomFindUniqueMock.mockResolvedValue({
+        id: roomId,
+        hostId,
+        status: 'IN_GAME',
+        game: null,
+      });
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        playerId,
+      );
+
+      expect(roomPlayerDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it('does nothing if a game already exists', async () => {
+      roomFindUniqueMock.mockResolvedValue({
+        id: roomId,
+        hostId,
+        status: 'WAITING',
+        game: { id: 'game-id' },
+      });
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        playerId,
+      );
+
+      expect(roomPlayerDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it('does nothing if the player is no longer a member', async () => {
+      roomPlayerFindUniqueMock.mockResolvedValue(null);
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        playerId,
+      );
+
+      expect(roomPlayerDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it('deletes the room when its last player disconnects', async () => {
+      roomPlayerCountMock.mockResolvedValue(0);
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        hostId,
+      );
+
+      expect(roomDeleteManyMock).toHaveBeenCalledWith({
+        where: {
+          id: roomId,
+          status: 'WAITING',
+        },
+      });
+    });
+
+    it('transfers host to the earliest remaining player', async () => {
+      roomPlayerCountMock.mockResolvedValue(2);
+      roomPlayerFindFirstMock.mockResolvedValue({
+        userId: 30,
+      });
+
+      const publishHostSpy = vi.spyOn(
+        roomEventsPublisher,
+        'publishHostChanged',
+      );
+
+      await roomsService.removeDisconnectedPlayerFromWaitingRoom(
+        roomId,
+        hostId,
+      );
+
+      expect(roomPlayerFindFirstMock).toHaveBeenCalledWith({
+        where: { roomId },
+        orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
+        select: { userId: true },
+      });
+
+      expect(roomUpdateMock).toHaveBeenCalledWith({
+        where: { id: roomId },
+        data: { hostId: 30 },
+      });
+
+      expect(publishHostSpy).toHaveBeenCalledWith({
+        roomId,
+        previousHostId: hostId,
+        newHostId: 30,
+      });
+    });
+  });
 });
