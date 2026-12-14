@@ -435,22 +435,37 @@ describe('GameService', () => {
       phaseEndsAt: dbDeadline,
       secretWord: 'ocean',
       players: [
-        {
+      {
           userId: 1,
           participationStatus: 'ACTIVE',
           connectionStatus: 'CONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player One',
+              avatarId: 1,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 2,
           participationStatus: 'ACTIVE',
           connectionStatus: 'DISCONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player Two',
+              avatarId: 2,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 3,
           participationStatus: 'ELIMINATED',
           connectionStatus: 'CONNECTED',
-        },
-      ],
+          user: {
+              displayName: 'Player Three',
+              avatarId: null,
+              avatarUrl: null,
+          },
+      },
+    ],
     });
 
     // Player 1 is the Spy.
@@ -468,22 +483,30 @@ describe('GameService', () => {
 
     // Every participant's public status is available.
     expect(state.players).toEqual([
-      {
+    {
         userId: 1,
+        displayName: 'Player One',
+        avatarId: 1,
+        avatarUrl: null,
         participationStatus: 'ACTIVE',
         connectionStatus: 'CONNECTED',
-      },
-      {
+    },
+    {
         userId: 2,
+        displayName: 'Player Two',
+        avatarId: 2,
+        avatarUrl: null,
         participationStatus: 'ACTIVE',
         connectionStatus: 'DISCONNECTED',
-      },
-      {
+    },
+    {
         userId: 3,
+        displayName: 'Player Three',
+        avatarId: null,
+        avatarUrl: null,
         participationStatus: 'ELIMINATED',
         connectionStatus: 'CONNECTED',
-      },
-    ]);
+    }]);
 
     // Other players' secret roles must not be exposed.
     for (const player of state.players) {
@@ -543,25 +566,40 @@ describe('GameService', () => {
       terminationReason: null,
       endedAt,
       players: [
-        {
+      {
           userId: 1,
           role: 'SPY',
           participationStatus: 'ELIMINATED',
           connectionStatus: 'CONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player One',
+              avatarId: 1,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 2,
           role: 'DETECTIVE',
           participationStatus: 'ACTIVE',
           connectionStatus: 'CONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player Two',
+              avatarId: 2,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 3,
           role: 'DETECTIVE',
           participationStatus: 'ACTIVE',
           connectionStatus: 'CONNECTED',
-        },
-      ],
+          user: {
+              displayName: 'Player Three',
+              avatarId: null,
+              avatarUrl: null,
+          },
+      },
+    ],
     });
 
     // The requesting player is the Spy.
@@ -609,25 +647,40 @@ describe('GameService', () => {
       terminationReason: 'SPY_DEPARTED',
       endedAt,
       players: [
-        {
+      {
           userId: 1,
           role: 'SPY',
           participationStatus: 'DEPARTED',
           connectionStatus: 'DISCONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player One',
+              avatarId: 1,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 2,
           role: 'DETECTIVE',
           participationStatus: 'ACTIVE',
           connectionStatus: 'CONNECTED',
-        },
-        {
+          user: {
+              displayName: 'Player Two',
+              avatarId: 2,
+              avatarUrl: null,
+          },
+      },
+      {
           userId: 3,
           role: 'DETECTIVE',
           participationStatus: 'ACTIVE',
           connectionStatus: 'CONNECTED',
-        },
-      ],
+          user: {
+              displayName: 'Player Three',
+              avatarId: null,
+              avatarUrl: null,
+          },
+      },
+    ],
     });
   
     prismaMock.gamePlayer.findUnique.mockResolvedValueOnce({
