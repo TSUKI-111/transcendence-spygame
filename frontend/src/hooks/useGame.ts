@@ -55,15 +55,6 @@ export function useGame(
 
   useEffect(() => {
     if (!roomId) return;
-    fetch(`/api/rooms/${roomId}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setPlayers(data.players);
-      });
-  }, [roomId]);
-
-  useEffect(() => {
-    if (!roomId) return;
 
     function loadState() {
       socket.emit("game.get_state", { gameId }, (res: GetStateResponse) => {
@@ -74,6 +65,14 @@ export function useGame(
         setLoadError(null);
         const s = res.state;
         setMyState(s);
+        setPlayers(
+          s.players.map((p) => ({
+            id: p.userId,
+            displayName: p.displayName,
+            avatarId: p.avatarId,
+            avatarUrl: p.avatarUrl,
+          })),
+        );
         setFinalResult(s.finalResult);
         setClues(s.clues.map((c) => ({ ...c, roomId: roomId! })));
         for (const p of s.players) {
