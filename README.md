@@ -133,6 +133,55 @@ https://localhost:8443
 
 HTTP requests on port 8080 are redirected to HTTPS.
 
+### Development Mode
+
+The default Docker Compose configuration serves the compiled React
+production build through Nginx.
+
+For frontend development with Vite and Hot Module Replacement (HMR),
+use the optional development configuration:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up --build -d --remove-orphans
+```
+
+Development mode restores the dedicated Vite frontend container and
+mounts the local frontend source code into it. Frontend changes are
+reflected in the browser without rebuilding the Docker image.
+
+The application remains accessible at:
+
+https://localhost:8443
+
+If frontend dependencies change, rebuild the frontend image and
+renew its anonymous dependency volume:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --renew-anon-volumes frontend
+```
+
+### Switching Back to Production
+
+```bash
+docker compose -f compose.yaml up --build -d --remove-orphans
+```
+
+This removes the development frontend container and restores static
+frontend delivery through Nginx.
+
+Database and uploaded avatar volumes are preserved when switching
+between deployment modes.
+
+### Local Configuration Compatibility
+
+Existing local `compose.override.yaml` files that reference the old
+frontend service may conflict with the production configuration.
+
+Review or update these overrides before starting the application.
+Explicitly specifying `-f compose.yaml` avoids loading the local
+override automatically.
+
+
 ### Stop the Application
 
 ```bash
