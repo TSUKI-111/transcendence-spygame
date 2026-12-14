@@ -49,7 +49,7 @@ Technical specifications and integration contracts are maintained in the `docs/`
 | PostgreSQL 17 | Relational database and data integrity |
 | Prisma | ORM, database schema and migrations |
 | Socket.IO | Real-time bidirectional communication |
-| Nginx | Reverse proxy and TLS termination |
+| Nginx | Production static file serving, reverse proxy and TLS termination |
 | Docker Compose | Container orchestration and consistent development environments |
 | Vitest | Automated backend testing |
 
@@ -77,8 +77,7 @@ Docker Compose provides an isolated and reproducible environment for all applica
 - OpenSSL
 - A modern web browser
 
-Node.js 22 is used inside the application containers. Installing Node.js locally is not required when running the project entirely through Docker.
-
+Node.js 22 is used to build the frontend and run the backend. The production frontend is served directly by Nginx without a Node.js runtime. Installing Node.js locally is not required when running the project entirely through Docker.
 ### Environment Configuration
 
 From the project root:
@@ -134,6 +133,55 @@ https://localhost:8443
 
 HTTP requests on port 8080 are redirected to HTTPS.
 
+### Development Mode
+
+The default Docker Compose configuration serves the compiled React
+production build through Nginx.
+
+For frontend development with Vite and Hot Module Replacement (HMR),
+use the optional development configuration:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up --build -d --remove-orphans
+```
+
+Development mode restores the dedicated Vite frontend container and
+mounts the local frontend source code into it. Frontend changes are
+reflected in the browser without rebuilding the Docker image.
+
+The application remains accessible at:
+
+https://localhost:8443
+
+If frontend dependencies change, rebuild the frontend image and
+renew its anonymous dependency volume:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --renew-anon-volumes frontend
+```
+
+### Switching Back to Production
+
+```bash
+docker compose -f compose.yaml up --build -d --remove-orphans
+```
+
+This removes the development frontend container and restores static
+frontend delivery through Nginx.
+
+Database and uploaded avatar volumes are preserved when switching
+between deployment modes.
+
+### Local Configuration Compatibility
+
+Existing local `compose.override.yaml` files that reference the old
+frontend service may conflict with the production configuration.
+
+Review or update these overrides before starting the application.
+Explicitly specifying `-f compose.yaml` avoids loading the local
+override automatically.
+
+
 ### Stop the Application
 
 ```bash
@@ -146,25 +194,56 @@ Database data is preserved in a persistent Docker volume.
 
 ```text
                    Browser
-                       |
-                  HTTPS / WSS
-                       |
-                 Nginx :8443
-                  /         \
-                 /           \
-        React Frontend     NestJS Backend
-            :5173              :3000
-                                 |
+                      |
+                 HTTPS / WSS
+                      |
+                Nginx :8443
+                 /        \
+                /          \
+       React static      NestJS Backend
+          assets              :3000
+                                |
                               Prisma
-                                 |
-                          PostgreSQL :5432
-                                 |
-                          Persistent Volume
+                                |
+                         PostgreSQL :5432
+                                |
+                         Persistent Volume
 ```
 
-Nginx routes frontend requests, REST API requests and Socket.IO connections to the appropriate services.
+### Frontend Production Deployment
 
-Only Nginx publishes application ports to the host. PostgreSQL, NestJS and the frontend communicate through the internal Docker network.
+The React frontend is compiled during a multi-stage Docker build.
+
+The builder stage uses Node.js 22, npm, TypeScript and Vite to generate optimized production assets. The final stage copies only the generated assets into an Nginx Alpine image.
+
+Nginx serves the compiled frontend directly, eliminating the need for a dedicated Vite development server at runtime.
+
+Single Page Application (SPA) routing is supported through an `index.html` fallback, allowing direct navigation and browser refreshes on React Router routes.
+
+Nginx also handles:
+
+- HTTPS termination and HTTP-to-HTTPS redirection.
+- REST API reverse proxying.
+- Socket.IO and WebSocket connections.
+- Uploaded avatar delivery.
+- DevOps status page delivery.
+
+Only Nginx publishes application ports to the host. NestJS and PostgreSQL communicate through the internal Docker network.
+
+### Runtime Services
+
+| Service | Responsibility |
+|---|---|
+| nginx | Production frontend, HTTPS and reverse proxy |
+| backend | NestJS application and Prisma ORM |
+| db | PostgreSQL 17 database |
+| db-backup | Automated PostgreSQL backups |
+
+The application is deployed using:
+
+```bash
+docker compose up --build -d
+```
 
 ## Database Schema
 
