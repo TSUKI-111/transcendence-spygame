@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 import type { ClueEvent, GamePlayerView } from "../../types/game";
+import timerimg from "../../assets/icons/timer.png";
 import { avatarSrc } from "../../avatars";
 
 type Props = {
@@ -66,20 +67,11 @@ export default function ClueScreen({
                 Submit your clue
               </h1>
               <p className="mt-1 text-sm text-slate-300">
-                Give a one-word clue that relates to the secret word
+                Give a clue that relates to the secret word
               </p>
             </div>
             <span className="flex shrink-0 items-center gap-1 rounded-full border border-lime-300/50 bg-slate-950 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-lime-300">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-3.5 w-3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="12" cy="13" r="8" />
-                <path d="M12 9v4l2 2M9 2h6" />
-              </svg>
+              <img src={timerimg} className="h-3.5 w-3.5" />
               {secondsLeft}s
             </span>
           </div>
@@ -101,7 +93,7 @@ export default function ClueScreen({
               disabled={!!myClue || !!me.out}
               maxLength={100}
               required
-              placeholder="Type a single word (e.g. tide)"
+              placeholder="Type your clue (e.g. tide)"
               className="h-12 rounded-lg border border-slate-800 bg-slate-950/70 px-4 placeholder:text-slate-500 focus:border-lime-300 focus:outline-none focus:ring-1 focus:ring-lime-300 disabled:opacity-40"
             />
           </div>
@@ -111,15 +103,6 @@ export default function ClueScreen({
             disabled={!!myClue || !!me.out || (sending && !error)}
             className="flex h-12 items-center justify-center gap-2 rounded-lg bg-lime-300 font-bold text-slate-900 hover:opacity-90 disabled:opacity-40"
           >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M4 4l16 8-16 8 3-8-3-8zM7 12h13" />
-            </svg>
             {myClue ? "Clue sent" : "Send Clue"}
           </button>
           {error && <p className="text-sm text-red-400">{error}</p>}
@@ -192,16 +175,6 @@ export default function ClueScreen({
                   </div>
                   {sent ? (
                     <span className="flex shrink-0 items-center gap-1 rounded-md border border-lime-300/60 bg-slate-950 px-3 py-1 font-mono text-xs font-semibold uppercase text-lime-300">
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-3.5 w-3.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M8 12l3 3 5-6" />
-                      </svg>
                       {secretWord ? "Ready" : clues.find((c) => c.userId === player.id)?.clue}
                     </span>
                   ) : (
