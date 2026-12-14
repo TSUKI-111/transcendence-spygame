@@ -1,7 +1,7 @@
 // NestJS and external libraries
 import { ForbiddenException, Logger } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Room gateway and its dependencies
 import type { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
@@ -26,6 +26,7 @@ describe('RoomGateway', () => {
     emit: ReturnType<typeof vi.fn>;
   };
   let reconnectFromRoom: ReturnType<typeof vi.fn>;
+  let removeDisconnectedPlayerFromWaitingRoom: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     publisher = new RoomEventsPublisher();
@@ -41,8 +42,13 @@ describe('RoomGateway', () => {
       emit: vi.fn(),
     };
 
+    removeDisconnectedPlayerFromWaitingRoom = vi
+      .fn()
+      .mockResolvedValue(undefined);
+
     const roomsService = {
       verifyPlayerMembership,
+      removeDisconnectedPlayerFromWaitingRoom,
     } as unknown as RoomsService;
 
     const wsAuth = {
@@ -51,7 +57,7 @@ describe('RoomGateway', () => {
 
     const socketServerRef = {
       set: vi.fn(),
-      get: vi.fn(),
+      get: vi.fn().mockReturnValue(mockServer),
     } as unknown as SocketServerRef;
 
     reconnectFromRoom = vi.fn().mockResolvedValue(undefined);
@@ -69,6 +75,10 @@ describe('RoomGateway', () => {
     );
 
     gateway.afterInit(mockServer as unknown as Server);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // Connection authentication
@@ -321,13 +331,13 @@ describe('RoomGateway', () => {
   });
 
   it('restores game presence only after joining the socket room', async () => {
-    const roomId = 'room-123';
+    const roomId = 'd1636ac8-350e-4488-a9f1-5ee7167dc35b';
     const operations: string[] = [];
 
     const client = {
       data: { user: { id: 42 } },
-      join: vi.fn().mockImplementation(async () => {
-        operations.push('room.join');
+      join: vi.fn().mockImplementation(async (joinedRoomId: string) => {
+        operations.push(`room.join:${joinedRoomId}`);
       }),
     } as unknown as Socket;
 
@@ -337,6 +347,97 @@ describe('RoomGateway', () => {
 
     await gateway.handleJoinRoom({ roomId }, client);
 
-    expect(operations).toEqual(['room.join', 'game.reconnect']);
+    expect(operations).toEqual([`room.join:${roomId}`, 'game.reconnect']);
+  });
+
+  describe('disconnect grace period', () => {
+    const roomId = 'd1636ac8-350e-4488-a9f1-5ee7167dc35b';
+    const userId = 42;
+
+    function disconnectedClient() {
+      return {
+        data: {
+          user: { id: userId },
+          roomIds: [roomId],
+        },
+      } as unknown as Socket;
+    }
+
+    it('schedules player removal after 30 seconds', async () => {
+      vi.useFakeTimers();
+      fetchSockets.mockResolvedValue([]);
+
+      gateway.handleDisconnect(disconnectedClient());
+
+      await vi.advanceTimersByTimeAsync(29_999);
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(fetchSockets).toHaveBeenCalledTimes(1);
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledWith(
+        roomId,
+        userId,
+      );
+    });
+
+    it('does not remove a player who reconnects during the grace period', async () => {
+      vi.useFakeTimers();
+
+      gateway.handleDisconnect(disconnectedClient());
+
+      const client = {
+        data: { user: { id: userId } },
+        join: vi.fn().mockResolvedValue(undefined),
+      } as unknown as Socket;
+
+      await gateway.handleJoinRoom({ roomId }, client);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).not.toHaveBeenCalled();
+    });
+
+    it('does not remove a player who still has another connected socket', async () => {
+      vi.useFakeTimers();
+
+      fetchSockets.mockResolvedValue([{ data: { user: { id: userId } } }]);
+
+      gateway.handleDisconnect(disconnectedClient());
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(fetchSockets).toHaveBeenCalledWith();
+      expect(removeDisconnectedPlayerFromWaitingRoom).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel the timer when room membership verification fails', async () => {
+      vi.useFakeTimers();
+
+      gateway.handleDisconnect(disconnectedClient());
+
+      verifyPlayerMembership.mockRejectedValueOnce(
+        new ForbiddenException('Not a member'),
+      );
+
+      const client = {
+        data: { user: { id: userId } },
+        join: vi.fn(),
+      } as unknown as Socket;
+
+      await expect(gateway.handleJoinRoom({ roomId }, client)).rejects.toThrow(
+        'Access to this room denied',
+      );
+
+      fetchSockets.mockResolvedValue([]);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledWith(
+        roomId,
+        userId,
+      );
+    });
   });
 });
