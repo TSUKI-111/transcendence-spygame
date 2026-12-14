@@ -57,7 +57,7 @@ export default function GamePage() {
       localStorage.setItem(`roleSeen:${gameId}`, "true");
     }, 4000);
     return () => clearTimeout(id);
-  }, []);
+  }, [gameId]);
 
   useEffect(() => {
     if (!user || !roomId || !gameId) return;

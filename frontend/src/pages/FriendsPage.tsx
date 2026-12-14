@@ -99,7 +99,9 @@ export default function FriendsPage() {
       setOnline(map);
       setIncoming(requestsData.incoming);
       setOutgoing(requestsData.outgoing);
-    } catch {}
+    } catch {
+      setError("Could not load your friends");
+    }
   }
 
   useEffect(() => {
