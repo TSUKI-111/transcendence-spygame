@@ -25,6 +25,7 @@ export default function VoteScreen({
 }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [voteError, setVoteError] = useState<string | null>(null);
 
   const me = players.find((p) => p.id === meId);
   const canVote = !!me && !me.out && !submitted && !alreadyVoted;
@@ -36,7 +37,11 @@ export default function VoteScreen({
 
   function handleSubmit() {
     if (!canVote || selectedId === null) return;
-    onSubmitVote(selectedId, () => setSubmitted(false));
+    setVoteError(null);
+    onSubmitVote(selectedId, () => {
+      setSubmitted(false);
+      setVoteError("Your vote was not accepted. Try again.");
+    });
     setSubmitted(true);
   }
 
@@ -144,6 +149,7 @@ export default function VoteScreen({
       >
         {submitted || alreadyVoted ? "Vote Locked" : "Lock In Vote"}
       </button>
+      {voteError && <p className="text-sm text-red-400">{voteError}</p>}
     </div>
   );
 }

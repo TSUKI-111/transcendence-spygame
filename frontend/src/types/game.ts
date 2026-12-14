@@ -73,6 +73,9 @@ export type GameActionResponse =
   clues: { gameId: string; roundNumber: number; userId: number; clue: string }[];
   players: {
     userId: number;
+    displayName: string;
+    avatarId: number | null;
+    avatarUrl: string | null;
     participationStatus: "ACTIVE" | "ELIMINATED" | "DEPARTED";
     connectionStatus: "CONNECTED" | "DISCONNECTED";
   }[];

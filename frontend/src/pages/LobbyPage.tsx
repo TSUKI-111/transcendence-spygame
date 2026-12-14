@@ -164,7 +164,7 @@ export default function LobbyPage() {
       socket.off("room.game_started", onGamePhaseChanged);
       socket.off("game.phase_changed", onLatePhase);
     };
-  }, [roomId]);
+  }, [roomId, navigate]);
 
   useEffect(() => {
 
@@ -176,8 +176,7 @@ export default function LobbyPage() {
 
         const data = await res.json();
         setRoom(data);
-      } catch (error) {
-        console.error("Failed to fetch room:", error);
+      } catch {
         setLoadError("Could not load this room. It may have been closed.");
       }
     }

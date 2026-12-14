@@ -59,7 +59,7 @@ export default function RoomsPage() {
       if (!res.ok) {
         if (res.status === 400) setCreateError("Room name must be 3 to 30 characters");
         if (res.status === 409) {
-          setCreateError("You are already in a an active room");
+          setCreateError("You are already in an active room");
         } else if (res.status !== 400) {
           setCreateError("Could not create the room");
         }

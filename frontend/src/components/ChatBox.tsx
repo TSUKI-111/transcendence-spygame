@@ -127,18 +127,9 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
         />
         <button
           type="submit"
-          aria-label="Send message"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-lime-300 font-bold text-slate-900 hover:opacity-90"
+          className="flex h-11 shrink-0 items-center justify-center rounded-lg bg-lime-300 px-4 font-bold text-slate-900 hover:opacity-90"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path d="M4 4l16 8-16 8 3-8-3-8zM7 12h13" />
-          </svg>
+          Send
         </button>
       </form>
       {error && <p className="break-words text-sm text-red-400">{error}</p>}
