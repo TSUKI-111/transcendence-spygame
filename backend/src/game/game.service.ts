@@ -19,7 +19,47 @@ import type {ClientGameResult} from "./contracts/client-game-result.interface.ts
 import type {GamePhase} from "./contracts/game-phase.type.ts";
 
 // Predefined backend word list for the game
-const SECRET_WORDS = ["apple", "banana", "cherry", "ocean", "mountain", "river", "forest", "desert", "city", "village", "pizza", "pasta", "burger"];
+const SECRET_WORDS = [
+    // Fruits
+    "apple", "banana", "cherry", "orange", "lemon",
+    "grape", "watermelon", "pineapple", "strawberry", "coconut",
+
+    // Food
+    "pizza", "pasta", "burger", "bread", "rice",
+    "cheese", "soup", "sandwich", "chocolate", "cake",
+
+    // Nature
+    "ocean", "mountain", "river", "forest", "desert",
+    "lake", "island", "beach", "waterfall", "volcano",
+
+    // Places
+    "city", "village", "school", "hospital", "airport",
+    "library", "museum", "restaurant", "supermarket", "cinema",
+
+    // Animals
+    "lion", "elephant", "tiger", "giraffe", "zebra",
+    "monkey", "dolphin", "penguin", "butterfly", "crocodile",
+
+    // Transportation
+    "car", "bus", "train", "airplane", "bicycle",
+    "boat", "motorcycle", "truck", "helicopter", "submarine",
+
+    // Household objects
+    "bed", "chair", "table", "mirror", "pillow",
+    "blanket", "clock", "refrigerator", "sofa", "lamp",
+
+    // Technology
+    "phone", "computer", "camera", "television", "keyboard",
+    "headphones", "radio", "printer", "battery", "robot",
+
+    // Sports
+    "football", "basketball", "tennis", "swimming", "boxing",
+    "volleyball", "cycling", "running", "skiing", "golf",
+
+    // Sky and weather
+    "sun", "moon", "star", "cloud", "rain",
+    "snow", "wind", "thunder", "rainbow", "sky"
+];
 
 export interface ExpiredGameSnapshot
 {
