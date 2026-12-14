@@ -26,6 +26,8 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RoomGateway } from '../src/rooms/room.gateway.js';
 import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
 import { RoomsService } from '../src/rooms/rooms.service.js';
+import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
+
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -93,7 +95,10 @@ describe('Socket.IO authentication — real sessions', () => {
           useClass: CsrfOriginGuard,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthThrottleGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
 

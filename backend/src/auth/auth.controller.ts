@@ -23,6 +23,7 @@ import { SessionAuthGuard } from './guards/session-auth.guard.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MAX_AVATAR_SIZE } from '../avatars/avatar-storage.service.js';
 import type { RequestWithUser } from './types/request-with-user.type.js';
+import { AuthThrottleGuard } from './guards/auth-throttle.guard.js';
 
 type UploadedAvatar = {
   buffer: Buffer;
@@ -33,6 +34,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(AuthThrottleGuard)
   @UseInterceptors(
     FileInterceptor('avatar', {
       limits: {
@@ -45,6 +47,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(AuthThrottleGuard)
   @HttpCode(200)
   async login(
     @Body() dto: LoginDto,

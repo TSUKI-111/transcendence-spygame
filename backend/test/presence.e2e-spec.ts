@@ -21,6 +21,7 @@ import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.j
 import { RoomsService } from '../src/rooms/rooms.service.js';
 import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
 import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
+import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -89,7 +90,10 @@ describe('Presence — privacy and multiple sessions', () => {
           useClass: CsrfOriginGuard,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthThrottleGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
 

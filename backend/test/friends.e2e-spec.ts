@@ -20,6 +20,7 @@ import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
 import { FriendsModule } from '../src/friends/friends.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -68,7 +69,10 @@ describe('Friends — requests, consent and isolation', () => {
           useClass: CsrfOriginGuard,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthThrottleGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
 
