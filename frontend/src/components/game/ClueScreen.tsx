@@ -88,6 +88,8 @@ export default function ClueScreen({
           <div className="flex flex-col gap-1.5">
             <label className="text-sm text-violet-300">Your clue</label>
             <input
+              name="clue"
+              autoComplete="off"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               disabled={!!myClue || !!me.out}

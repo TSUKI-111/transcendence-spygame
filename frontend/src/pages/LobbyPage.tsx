@@ -94,14 +94,29 @@ export default function LobbyPage() {
   useEffect(() => {
     if (!roomId) return;
 
-    function joinRoom() {
+    async function joinRoom() {
       socket.emit("room.join", { roomId });
-      fetch(`/api/rooms/${roomId}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: Room | null) => {
-          if (data) setRoom(data);
-        })
-        .catch(() => {});
+      try {
+        const res = await fetch(`/api/rooms/${roomId}`);
+
+        if (res.status === 403 || res.status === 404) {
+          if (user) clearCurrentRoom(user.id);
+          navigate("/play");
+          return;
+        }
+        if (!res.ok) return;
+
+        const data: Room = await res.json();
+        const stillInRoom = data.players.some((p) => p.id === user?.id);
+        if (!stillInRoom) {
+          if (user) clearCurrentRoom(user.id);
+          navigate("/play");
+          return;
+        }
+        setRoom(data);
+      } catch {
+        // network error: stay here, the next reconnect tries again
+      }
     }
 
     function onPlayerJoined(payload: { roomId: string; player: RoomPlayer }) {
@@ -164,7 +179,7 @@ export default function LobbyPage() {
       socket.off("room.game_started", onGamePhaseChanged);
       socket.off("game.phase_changed", onLatePhase);
     };
-  }, [roomId, navigate]);
+  }, [roomId, navigate, user]);
 
   useEffect(() => {
 

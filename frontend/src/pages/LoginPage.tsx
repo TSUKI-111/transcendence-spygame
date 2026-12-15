@@ -33,6 +33,8 @@ export default function LoginPage() {
       const data = await res.json();
       if (res.status === 401) {
         setErrorMsg("Incorrect email or password");
+      } else if (res.status === 429) {
+        setErrorMsg("Too many attempts. Wait a minute and try again.");
       } else {
         setErrorMsg(
           Array.isArray(data.message) ? data.message.join(", ") : data.message,
@@ -88,6 +90,8 @@ export default function LoginPage() {
             >
               <img src={mailimg} className="h-6 w-6 shrink-0" />
               <input
+                name="email"
+                autoComplete="email"
                 type="email"
                 placeholder="Email"
                 required
@@ -102,6 +106,8 @@ export default function LoginPage() {
             >
               <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
+                name="password"
+                autoComplete="current-password"
                 type="password"
                 placeholder="Password"
                 required

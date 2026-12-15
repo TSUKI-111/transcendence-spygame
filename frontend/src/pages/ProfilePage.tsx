@@ -152,6 +152,7 @@ export default function ProfilePage() {
             <p className="font-mono text-xs text-violet-300">{displayName.length}/20</p>
           </div>
           <input
+            name="displayName"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={20}
@@ -220,6 +221,7 @@ export default function ProfilePage() {
             <label className="flex h-12 cursor-pointer items-center rounded-full border-2 border-dashed border-violet-500/60 bg-slate-950 px-5 font-bold text-violet-300 hover:border-lime-300">
               Upload custom
               <input
+                name="avatar"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="hidden"

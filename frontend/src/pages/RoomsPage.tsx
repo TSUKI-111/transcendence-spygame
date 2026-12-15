@@ -151,6 +151,8 @@ export default function RoomsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* <div className="flex flex-col"> */}
         <input
+          name="search"
+          autoComplete="off"
           className="w-full rounded border border-violet-500/50 bg-slate-800 p-3 sm:w-[50%] lg:w-[30%]"
           value={input}
           onChange={(e) => setInput(e.target.value)}

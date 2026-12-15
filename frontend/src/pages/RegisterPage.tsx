@@ -94,9 +94,13 @@ export default function RegisterPage() {
       }
 
       const data = await response.json();
-      setError(
-        Array.isArray(data.message) ? data.message.join(", ") : data.message,
-      );
+      if (response.status === 429) {
+        setError("Too many attempts. Wait a minute and try again.");
+      } else {
+        setError(
+          Array.isArray(data.message) ? data.message.join(", ") : data.message,
+        );
+      }
     } catch {
       setError("Could not reach the server");
     } finally {
@@ -147,6 +151,8 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2 rounded border border-violet-500/40 bg-slate-950 p-2 focus-within:border-lime-300">
               <img src={userimg} className="h-6 w-6 shrink-0" />
               <input
+                name="username"
+                autoComplete="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -162,6 +168,7 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2 rounded border border-violet-500/40 bg-slate-950 p-2 focus-within:border-lime-300">
               <img src={userimg} className="h-6 w-6 shrink-0" />
               <input
+                name="displayName"
                 type="text"
                 value={displayname}
                 onChange={(e) => setDisplayname(e.target.value)}
@@ -175,6 +182,8 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2 rounded border border-violet-500/40 bg-slate-950 p-2 focus-within:border-lime-300">
               <img src={mailimg} className="h-6 w-6 shrink-0" />
               <input
+                name="email"
+                autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setMail(e.target.value)}
@@ -189,6 +198,8 @@ export default function RegisterPage() {
             >
               <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
+                name="password"
+                autoComplete="new-password"
                 type="password"
                 value={pass1}
                 onChange={(e) => setPass1(e.target.value)}
@@ -205,6 +216,8 @@ export default function RegisterPage() {
             >
               <img src={passimg} className="h-6 w-6 shrink-0" />
               <input
+                name="confirmPassword"
+                autoComplete="new-password"
                 type="password"
                 value={pass2}
                 onChange={(e) => setPass2(e.target.value)}
@@ -250,6 +263,7 @@ export default function RegisterPage() {
                   "+"
                 )}
                 <input
+                  name="avatar"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   className="hidden"
