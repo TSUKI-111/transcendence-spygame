@@ -68,6 +68,15 @@ export class AuthController {
     return { message: 'Login successful' };
   }
 
+  @Get('session')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  sessionStatus(@Req() req: RequestWithUser) {
+    const token: unknown = req.cookies?.['__Host-spygame_session'];
+
+    return this.authService.getSessionStatus(token);
+  }
+
   @Get('me')
   @UseGuards(SessionAuthGuard)
   @Header('Cache-Control', 'no-store')

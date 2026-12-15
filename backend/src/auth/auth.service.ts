@@ -122,6 +122,29 @@ export class AuthService {
     return this.sessions.create(user.id);
   }
 
+  async getSessionStatus(
+    token: unknown,
+      ): Promise<{ user: PublicUser | null }> {
+    if (typeof token !== 'string') {
+      return { user: null };
+    }
+
+    const identity = await this.sessions.validate(token);
+
+    if (!identity) {
+      return { user: null };
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: identity.id },
+      select: PUBLIC_USER_SELECT,
+    });
+
+    return {
+      user: user ? toPublicUser(user) : null,
+    };
+  }
+
   async getCurrentUser(userId: number): Promise<PublicUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
