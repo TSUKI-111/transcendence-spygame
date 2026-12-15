@@ -10,6 +10,7 @@ import PlayPage from "./pages/PlayPage";
 import RequireAuth from "./components/RequireAuth";
 import FriendsPage from "./pages/FriendsPage";
 import ProfilePage from "./pages/ProfilePage";
+import FriendProfilePage from "./pages/FriendProfilePage";
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/rooms" element={<RoomsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/friends" element={<FriendsPage />} />
+        <Route path="/friends/:userId" element={<FriendProfilePage />} />
         <Route path="/lobby/:roomId" element={<LobbyPage />} />
       </Route>
         <Route path="/rooms/:roomId/game/:gameId" element={<GamePage />} />

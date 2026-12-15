@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type {
   PublicUser,
   FriendPresence,
@@ -9,6 +10,7 @@ import { avatarSrc } from "../avatars";
 import friendsimg from "../assets/icons/friends.png";
 
 export default function FriendsPage() {
+  const navigate = useNavigate();
   const [friends, setFriends] = useState<PublicUser[]>([]);
   const [online, setOnline] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -47,20 +49,6 @@ export default function FriendsPage() {
 
   function handleSent(){
     setSelected("SENT");
-  }
-
-  async function removeFriend(id: number) {
-    setError(null);
-    try {
-      const res = await fetch(`/api/friends/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to remove friend");
-      }
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
   }
 
   async function answerRequest(id: number, action: "accept" | "decline") {
@@ -235,31 +223,36 @@ export default function FriendsPage() {
       </h1>
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="flex flex-col gap-3">
         {friends.map((friend) => (
           <div
             key={friend.id}
-            className="flex flex-col items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-4"
+            className="flex items-center gap-4 rounded-2xl border border-slate-700 bg-slate-900 p-4"
           >
             <img
               src={avatarSrc(friend.avatarId, friend.avatarUrl)}
-              className={`h-20 w-20 rounded-full object-cover ring-2 ${online[friend.id] ? "ring-lime-300" : "ring-violet-500"}`}
+              className={`h-12 w-12 rounded-full object-cover ring-2 ${online[friend.id] ? "ring-lime-300" : "ring-violet-500"}`}
             />
-            <p className="font-semibold">{friend.displayName}</p>
-            <p
-              className={
-                "text-xs " +
-                (online[friend.id] ? "text-lime-300" : "text-slate-400")
-              }
-            >
-              {online[friend.id] ? "● online" : "● offline"}
-            </p>
+            <div className="flex flex-1 flex-col">
+              <p className="font-semibold">
+                {friend.displayName}{" "}
+                <span className="font-mono text-xs text-violet-300">@{friend.username}</span>
+              </p>
+              <p
+                className={
+                  "text-xs " +
+                  (online[friend.id] ? "text-lime-300" : "text-slate-400")
+                }
+              >
+                {online[friend.id] ? "● online" : "● offline"}
+              </p>
+            </div>
             <button
-              onClick={() => removeFriend(friend.id)}
+              onClick={() => navigate(`/friends/${friend.id}`)}
               type="button"
-              className="h-10 w-full rounded-lg border border-slate-700 text-sm hover:bg-slate-800"
+              className="h-10 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
             >
-              Remove
+              View profile →
             </button>
           </div>
         ))}

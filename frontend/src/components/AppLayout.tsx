@@ -46,6 +46,7 @@ export default function AppLayout() {
           <span className="h-2 w-2 shrink-0 rounded-full ring-2 bg-lime-300 bg-lime-300"></span>
           <span className="truncate">{user?.displayName}</span>
         </h1>
+        <p className="hidden md:block truncate font-mono text-xs text-violet-300">@{user?.username}</p>
         <nav className="flex flex-row flex-1 justify-center gap-1 mx-2 md:mx-0 md:mt-10 md:flex-col md:justify-start">
           {links.map((link) => (
             <NavLink
