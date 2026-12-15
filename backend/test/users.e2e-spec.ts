@@ -28,7 +28,7 @@ describe('Users — public profile access', () => {
     username: `users_${label}_${suffix}`,
     displayName: `User${label}${suffix}`,
     email: `users_${label}_${suffix}@example.com`,
-    password: 'A secure password for profile tests',
+    password: 'A secure password for profile tests1!',
     avatarId: 3,
   }));
 

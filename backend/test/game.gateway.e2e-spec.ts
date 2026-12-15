@@ -49,7 +49,7 @@ describe('GameGateway Socket.IO E2E', () => {
     username: `game_ws_${suffix}`,
     displayName: 'Game WebSocket Test',
     email: `game_ws_${suffix}@example.com`,
-    password: 'A secure password for testing',
+    password: 'A secure password for testing1!',
   };
 
   beforeAll(async () => {

@@ -250,7 +250,7 @@ describe('Authentication — complete flow', () => {
       username: `profile_a_${testSuffix}`,
       displayName: 'Profile A',
       email: `profile_a_${testSuffix}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'Une phrase secrete pour tester1!',
       avatarId: 1,
     };
 
@@ -258,7 +258,7 @@ describe('Authentication — complete flow', () => {
       username: `profile_b_${testSuffix}`,
       displayName: 'Profile B',
       email: `profile_b_${testSuffix}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'Une phrase secrete pour tester1!',
       avatarId: 8,
     };
 
@@ -417,7 +417,7 @@ describe('Authentication — complete flow', () => {
       username: `avatar_${testSuffix}`,
       displayName: 'Avatar Test',
       email: `avatar_${testSuffix}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'Une phrase secrete pour tester1!',
     };
 
     try {
@@ -490,7 +490,7 @@ describe('Authentication — complete flow', () => {
       username: `name_${testSuffix}_${index}`,
       displayName,
       email: `name_${testSuffix}_${index}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'Une phrase secrete pour tester1!',
       avatarId: 1,
     }));
 
@@ -646,7 +646,7 @@ describe('Authentication — complete flow', () => {
     // 4 + 12 = 16 caractères après normalisation NFC.
     const nameA = `Éric${testSuffix}`;
     const nameB = `Autre${testSuffix}`;
-    const password = 'Une phrase secrete pour tester';
+    const password = 'Une phrase secrete pour tester1!';
 
     const accountA = {
       username: `unique_a_${testSuffix}`,

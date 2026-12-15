@@ -48,7 +48,7 @@ describe('Socket.IO authentication — real sessions', () => {
     username: `ws_${suffix}`,
     displayName: `WS_${suffix}`,
     email: `ws_${suffix}@example.com`,
-    password: 'Une phrase secrete pour tester',
+    password: 'Une phrase secrete pour tester1!',
   };
 
   beforeAll(async () => {
