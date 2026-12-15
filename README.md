@@ -74,10 +74,55 @@ Docker Compose provides an isolated and reproducible environment for all applica
 - Git
 - Docker
 - Docker Compose v2
+- GNU Make
 - OpenSSL
 - A modern web browser
 
 Node.js 22 is used to build the frontend and run the backend. The production frontend is served directly by Nginx without a Node.js runtime. Installing Node.js locally is not required when running the project entirely through Docker.
+
+### Quick Start
+
+From the project root, run:
+
+```bash
+make
+```
+
+The Makefile automatically:
+
+- Creates `.env` from `.env.example` if missing.
+- Generates a local self-signed TLS certificate and private key if missing.
+- Builds and starts the Docker Compose services.
+- Preserves existing configuration, certificates and persistent volumes.
+
+Prisma migrations are applied automatically during backend startup.
+
+Once the services are running, open:
+
+- Application: https://localhost:8443
+- Status page: https://localhost:8443/status/
+
+The browser may display a warning because the local TLS certificate
+is self-signed.
+
+### Makefile Commands
+
+| Command | Description |
+|---|---|
+| `make` or `make up` | Initialize configuration, build and start the application |
+| `make stop` | Stop the containers |
+| `make down` | Stop and remove containers and the Compose network |
+| `make status` | Display container status |
+| `make logs` | Follow container logs |
+
+Stopping or removing containers with these commands preserves
+the PostgreSQL and avatar volumes.
+
+### Manual Setup
+
+The following sections describe the equivalent manual setup
+for users who prefer to use Docker Compose directly.
+
 ### Environment Configuration
 
 From the project root:
