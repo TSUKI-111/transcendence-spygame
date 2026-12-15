@@ -23,14 +23,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   async function loadUser() {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-    if (res.ok) {
-      const data = await res.json();
-      setUser(data);
-      localStorage.setItem("authUser", String(data.id));
-    } else if (res.status !== 401) {
-      throw new Error("Server unavailable");
-    }
+    const res = await fetch("/api/auth/session", { credentials: "same-origin" });
+    if (!res.ok) throw new Error("Server unavailable");
+
+    const data = await res.json();
+    setUser(data.user);
+    if (data.user) localStorage.setItem("authUser", String(data.user.id));
   }
 
   useEffect(() => {
