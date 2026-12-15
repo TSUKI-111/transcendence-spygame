@@ -27,7 +27,7 @@ describe('Authentication — complete flow', () => {
     username: `auth_${suffix}`,
     displayName: 'Auth Test',
     email: `auth_${suffix}@example.com`,
-    password: 'Une phrase secrete pour tester',
+    password: 'Une phrase secrete pour tester1!',
     avatarId: 1,
   };
 

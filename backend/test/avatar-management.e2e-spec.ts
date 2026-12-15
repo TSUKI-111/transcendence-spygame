@@ -41,7 +41,7 @@ describe('Avatar management — real API and storage', () => {
   let png: Buffer;
 
   const suffix = randomBytes(6).toString('hex');
-  const password = 'A secret phrase used for testing';
+  const password = 'A secret phrase used for testing1!';
 
   function makeAccount(label: string) {
     return {

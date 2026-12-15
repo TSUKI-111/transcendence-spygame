@@ -37,7 +37,7 @@ describe('Friends — requests, consent and isolation', () => {
       username: `friend_${label}_${suffix}`,
       displayName: `${label}_${suffix}`,
       email: `friend_${label}_${suffix}@example.com`,
-      password: 'A secret phrase used for testing',
+      password: 'A secret phrase used for testing1!',
       avatarId: label === 'b' ? 8 : 1,
     };
   }
