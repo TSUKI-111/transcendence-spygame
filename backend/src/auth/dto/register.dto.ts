@@ -34,7 +34,18 @@ export class RegisterDto {
   email!: string;
 
   @IsString()
-  @Length(15, 128)
+  @Length(8, 128, {
+    message : 'Password must contain between 8 and 128 characters',
+  })
+  @Matches(/[A-Z]/, {
+    message : 'Password must contain at least one uppercase letter',
+  })
+  @Matches(/[0-9]/, {
+    message : 'Password must contain at least one digit',
+  })
+  @Matches(/[^\p{L}\p{N}\s]/u, {
+    message : 'Password must contain at least one special character',
+  })
   password!: string;
 
 

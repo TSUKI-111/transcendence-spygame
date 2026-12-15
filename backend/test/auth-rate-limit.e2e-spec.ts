@@ -133,7 +133,7 @@ describe('Authentication — rate limiting', () => {
       username: 'rate_test',
       displayName: 'Rate Test',
       email: 'rate@example.com',
-      password: 'A secure password for testing',
+      password: 'A secure password for testing1!',
       avatarId: 1,
     };
 

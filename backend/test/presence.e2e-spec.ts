@@ -42,7 +42,7 @@ describe('Presence — privacy and multiple sessions', () => {
       username: `presence_${label}_${suffix}`,
       displayName: `${label}_${suffix}`,
       email: `presence_${label}_${suffix}@example.com`,
-      password: 'Une phrase secrete pour tester',
+      password: 'Une phrase secrete pour tester1!',
     };
   }
 

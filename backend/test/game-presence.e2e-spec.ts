@@ -42,7 +42,7 @@ describe('Game Presence — Real Socket.IO E2E', () => {
     username: `presence_ws_${suffix}`,
     displayName: `Presence${suffix.slice(0, 8)}`,
     email: `presence_ws_${suffix}@example.com`,
-    password: 'A secure password for testing',
+    password: 'A secure password for testing1!',
     };
 
 let userId: number;
