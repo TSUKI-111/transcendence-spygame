@@ -118,6 +118,8 @@ export function ChatBox({ roomId, meId, onlineCount, stretch = false }:Props) {
 
       <form onSubmit={(e) => HandleSent(e)} className="flex gap-2">
         <input
+          name="message"
+          autoComplete="off"
           value={cont}
           onChange={(e) => setCont(e.target.value)}
           maxLength={300}

@@ -125,6 +125,8 @@ export default function FriendsPage() {
         </p>
         <form onSubmit={addFriend} className="mt-4 flex gap-2">
           <input
+            name="search"
+            autoComplete="off"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Search a player by username..."

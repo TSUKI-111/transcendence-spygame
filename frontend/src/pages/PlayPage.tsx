@@ -144,6 +144,7 @@ export default function RoomsPage() {
                 <div className="flex flex-1 flex-col gap-1 min-w-0">
                   <label className="text-sm  text-violet-300">Room Name</label>
                   <input
+                    name="roomName"
                     type="text"
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
@@ -179,6 +180,7 @@ export default function RoomsPage() {
                 <label className="flex shrink-0 items-center gap-2 text-sm text-violet-300">
                   Private?
                   <input
+                    name="isPrivate"
                     type="checkbox"
                     className="h-4 w-4"
                     checked={isprivate}
@@ -220,6 +222,8 @@ export default function RoomsPage() {
                   Room Invite Code
                 </label>
                 <input
+                  name="inviteCode"
+                  autoComplete="off"
                   type="text"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
