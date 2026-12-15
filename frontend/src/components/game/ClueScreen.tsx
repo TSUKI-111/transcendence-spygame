@@ -176,8 +176,8 @@ export default function ClueScreen({
                     </p>
                   </div>
                   {sent ? (
-                    <span className="flex shrink-0 items-center gap-1 rounded-md border border-lime-300/60 bg-slate-950 px-3 py-1 font-mono text-xs font-semibold uppercase text-lime-300">
-                      {secretWord ? "Ready" : clues.find((c) => c.userId === player.id)?.clue}
+                    <span className="max-w-28 shrink-0 truncate rounded-md border border-lime-300/60 bg-slate-950 px-3 py-1 font-mono text-xs font-semibold uppercase text-lime-300">
+                      {clues.find((c) => c.userId === player.id)?.clue}
                     </span>
                   ) : (
                     !player.out && (
