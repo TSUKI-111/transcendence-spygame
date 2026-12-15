@@ -18,14 +18,9 @@ export default function ProfilePage() {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!avatarFile) {
-      setAvatarPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(avatarFile);
-    setAvatarPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [avatarFile]);
+    if (!avatarPreview) return;
+    return () => URL.revokeObjectURL(avatarPreview);
+  }, [avatarPreview]);
 
   if (!user) return <p>Loading...</p>;
 
@@ -46,6 +41,7 @@ export default function ProfilePage() {
     setAvatarError(null);
     setAvatarSaved(false);
     setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
   }
 
   async function saveName(e: React.FormEvent<HTMLFormElement>) {
@@ -94,6 +90,7 @@ export default function ProfilePage() {
       await loadUser();
       if (avatarFile) setAvatarId(null);
       setAvatarFile(null);
+      setAvatarPreview(null);
       setAvatarSaved(true);
     } catch (e) {
       setAvatarError((e as Error).message);
@@ -113,6 +110,7 @@ export default function ProfilePage() {
     if (!user) return;
     setAvatarId(user.avatarId);
     setAvatarFile(null);
+    setAvatarPreview(null);
     setAvatarError(null);
     setAvatarSaved(false);
   }
@@ -198,6 +196,7 @@ export default function ProfilePage() {
                 onClick={() => {
                   setAvatarId(id);
                   setAvatarFile(null);
+                  setAvatarPreview(null);
                   setAvatarSaved(false);
                 }}
               >

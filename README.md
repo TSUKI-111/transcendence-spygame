@@ -325,10 +325,17 @@ Historical migrations must not be modified after they have been applied.
 
 ### Frontend — M3
 
-- Application interface and navigation.
-- Registration and login interfaces.
-- Room and lobby interfaces.
-- Integration with backend APIs and real-time events.
+- Single-page application built with React, TypeScript, Vite and Tailwind CSS.
+- Client-side routing with protected pages for logged-in users.
+- Landing page with game rules and terms.
+- Registration and login with validation and clear error messages, including rate-limit feedback.
+- Profile page to change display name and choose a preset or uploaded avatar with live preview.
+- Friends page with user search, friend requests, online status and a friend profile page.
+- Room creation, public room list and joining private rooms by invitation code.
+- Real-time lobby with player list, host controls and chat.
+- Game screens for role reveal, clue submission, discussion, voting and results, with live phase timers.
+- Session restore and automatic return to an active room or game after a refresh or reconnection.
+- Responsive layout for desktop and mobile screens.
 
 ### Rooms and Chat — M4
 
@@ -484,9 +491,13 @@ The point total represents the selected target, not a claim that every module ha
 
 ### aijadid — M3
 
-- Developed the frontend architecture and user interfaces.
-- Implemented navigation, authentication and room interfaces.
-- Integrated frontend functionality with backend APIs and real-time communication.
+- Built the whole frontend alone: architecture, pages, components and styling.
+- Implemented authentication pages and the session context shared by the app.
+- Implemented the profile, friends and friend profile pages.
+- Implemented the room, lobby and chat interfaces with Socket.IO events.
+- Implemented the game interface and its real-time state handling for every game phase.
+- Integrated every backend REST endpoint and WebSocket event agreed with M1, M2, M4 and M5.
+- Handled error states, reconnection and form accessibility across the app.
 
 ### mabdelha — M4
 

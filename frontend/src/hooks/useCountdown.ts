@@ -2,14 +2,16 @@ import { useState, useEffect } from "react";
 import type { GamePhaseEvent } from "../types/game";
 
 export function useCountdown(phaseEvent: GamePhaseEvent | null) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [totalSeconds, setTotalSeconds] = useState(1);
+  const [lastEvent, setLastEvent] = useState<GamePhaseEvent | null>(null);
 
-  useEffect(() => {
-    if (!phaseEvent) return;
-    const ms = new Date(phaseEvent.phaseEndsAt).getTime() - Date.now();
+
+  if (phaseEvent && phaseEvent !== lastEvent) {
+    setLastEvent(phaseEvent);
+    const ms = new Date(phaseEvent.phaseEndsAt).getTime() - now;
     setTotalSeconds(Math.max(1, Math.ceil(ms / 1000)));
-  }, [phaseEvent]);
+  }
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
