@@ -8,7 +8,7 @@ import {
   OnGatewayInit,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import { OnModuleDestroy } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
 import { GamePresenceLifecycleService } from './game-presence-lifecycle.service.js';
 
@@ -19,6 +19,7 @@ import type { GameEvent } from './contracts/game-event.type.js';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { GamePresenceService } from './game-presence.service.js';
 
+
 @WebSocketGateway({
   cors: {
     origin: process.env.APP_ORIGIN,
@@ -26,6 +27,24 @@ import { GamePresenceService } from './game-presence.service.js';
   },
 })
 export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModuleDestroy {
+  private readonly logger = new Logger(GameGateway.name);
+
+  private handleActionError(action: string, gameId: string, userId: number, error: unknown, ack: ((response: unknown) => void) | undefined): void 
+  {
+    const failure = toGameActionFailure(error);
+
+    if (!failure.ok && failure.error.code === "INTERNAL_ERROR")
+    {
+      this.logger.error(`${action} failed for user ${userId} in game ${gameId}`, error instanceof Error ? error.stack : String(error));
+    }
+    ack?.(failure);
+  }
+
+  private isValidGameId(gameId: unknown): gameId is string 
+  {
+    return (typeof gameId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(gameId));
+  }
+
   private unsubscribeGameEvents?: () => void;
 
   constructor(
@@ -97,7 +116,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
       return;
     }
 
-    if (!data || typeof data.gameId !== 'string' || data.gameId.trim() === '') {
+    if (!data || !this.isValidGameId(data.gameId)) {
       ack?.(toGameActionFailure(new Error('INVALID_REQUEST')));
       return;
     }
@@ -106,7 +125,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
       const state = await this.lifecycle.reconnect(client,data.gameId,user.id);
       ack?.({ ok: true, state });
     } catch (error) {
-      ack?.(toGameActionFailure(error));
+      this.handleActionError('game.get_state', data.gameId, user.id, error, ack);
     }
   }
 
@@ -125,8 +144,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
 
     if (
       !data ||
-      typeof data.gameId !== 'string' ||
-      data.gameId.trim() === '' ||
+      !this.isValidGameId(data.gameId) ||
       typeof data.clue !== 'string'
     ) {
       ack?.(toGameActionFailure(new Error('INVALID_REQUEST')));
@@ -142,7 +160,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
 
       ack?.({ ok: true, acceptedClue });
     } catch (error) {
-      ack?.(toGameActionFailure(error));
+      this.handleActionError('game.submit_clue', data.gameId, user.id, error, ack);
     }
   }
 
@@ -161,8 +179,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
 
     if (
       !data ||
-      typeof data.gameId !== 'string' ||
-      data.gameId.trim() === '' ||
+      !this.isValidGameId(data.gameId) ||
       !Number.isSafeInteger(data.targetUserId) ||
       data.targetUserId <= 0
     ) {
@@ -179,7 +196,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayDisconnect, OnModule
 
       ack?.({ ok: true });
     } catch (error) {
-      ack?.(toGameActionFailure(error));
+      this.handleActionError('game.submit_vote', data.gameId, user.id, error, ack);
     }
   }
 }
