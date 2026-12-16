@@ -1,4 +1,4 @@
-import { useParams, useLocation, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import RoleScreen from "../components/game/RoleScreen";
 import ClueScreen from "../components/game/ClueScreen";
 import VoteScreen from "../components/game/VoteScreen";
@@ -14,7 +14,7 @@ import { socket } from "../socket";
 import { saveCurrentRoom, clearCurrentRoom } from "../currentRoom";
 import { Footer } from "../components/Footer";
 
-export type Phase = "ROLE" | ServerPhase | "RESULT";
+type Phase = "ROLE" | ServerPhase | "RESULT";
 const phases: Phase[] = [
   "ROLE",
   "CLUE_SUBMISSION",
@@ -26,7 +26,6 @@ const steps = ["Role", "Clues", "Discussion", "Vote", "Result"];
 
 export default function GamePage() {
   const { roomId, gameId } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const {
@@ -112,11 +111,7 @@ export default function GamePage() {
       ? "ROLE"
       : phaseEvent.phase;
 
-  const forcedPhase = import.meta.env.DEV
-    ? (new URLSearchParams(location.search).get("phase") as Phase | null)
-    : null;
-  const shownPhase = forcedPhase ?? phase;
-  const currentStep = phases.indexOf(shownPhase);
+  const currentStep = phases.indexOf(phase);
 
   const roundClues = clues.filter(
     (c) => c.roundNumber === phaseEvent?.roundNumber,
@@ -195,7 +190,7 @@ export default function GamePage() {
         </div>
         {/* <div className="flex gap-2"></div> */}
         {myState &&
-          shownPhase !== "ROLE" && (
+          phase !== "ROLE" && (
           <div
             className={
               "mx-auto mt-4 flex w-fit items-center gap-2 rounded-2xl border-2 px-6 py-2 text-lg font-semibold " +
@@ -229,7 +224,7 @@ export default function GamePage() {
           </div>
         )}
 
-        {shownPhase === "ROLE" && (
+        {phase === "ROLE" && (
           <RoleScreen
             players={gamePlayers}
             meId={user?.id ?? null}
@@ -237,7 +232,7 @@ export default function GamePage() {
             secretWord={myState?.secretWord ?? null}
           />
         )}
-        {shownPhase === "CLUE_SUBMISSION" && (
+        {phase === "CLUE_SUBMISSION" && (
           <ClueScreen
             players={gamePlayers}
             clues={roundClues}
@@ -250,7 +245,7 @@ export default function GamePage() {
             secretWord={myState?.secretWord ?? null}
           />
         )}
-        {shownPhase === "DISCUSSION" && (
+        {phase === "DISCUSSION" && (
           <DiscussionScreen
             players={gamePlayers}
             clues={roundClues}
@@ -261,7 +256,7 @@ export default function GamePage() {
             roundNumber={phaseEvent?.roundNumber ?? 1}
           />
         )}
-        {shownPhase === "VOTING" && (
+        {phase === "VOTING" && (
           <VoteScreen
             players={gamePlayers}
             clues={roundClues}
@@ -277,7 +272,7 @@ export default function GamePage() {
             }
           />
         )}
-        {shownPhase === "RESULT" && finalResult && (
+        {phase === "RESULT" && finalResult && (
           <ResultScreen
             result={finalResult}
             players={gamePlayers}
@@ -285,7 +280,7 @@ export default function GamePage() {
             onLeave={leaveAfterGame}
           />
         )}
-        {shownPhase !== "RESULT" && (
+        {phase !== "RESULT" && (
           <button
             type="button"
             onClick={() => {
