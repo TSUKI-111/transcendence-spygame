@@ -35,7 +35,7 @@ describe('GameGateway', () => {
 
     it('should return private game state to the authenticated player', async () => {
         const state = {
-            gameId: 'game-123',
+            gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b',
             role: 'DETECTIVE',
             secretWord: 'OCEAN',
         };
@@ -48,12 +48,12 @@ describe('GameGateway', () => {
         const ack = vi.fn();
 
         await gateway.handleGetState(
-            { gameId: 'game-123' },
+            { gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b' },
             client,
             ack,
         );
 
-        expect(reconnect).toHaveBeenCalledWith(client, 'game-123', 42);
+        expect(reconnect).toHaveBeenCalledWith(client, 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', 42);
         expect(ack).toHaveBeenCalledWith({ok: true, state});
     });
     it('should reject unauthenticated users', async () => {
@@ -63,7 +63,7 @@ describe('GameGateway', () => {
 
         const ack = vi.fn();
         await gateway.handleGetState(
-            { gameId: 'game-123' },
+            { gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b' },
             client,
             ack,
         );
@@ -99,7 +99,7 @@ describe('GameGateway', () => {
         });
     });
     it('should reject access to a game the player is not part of', async () => {
-    const gameId = 'game-123';
+    const gameId = 'd1636ac8-350e-4488-a9f1-5ee7167dc35b';
 
     reconnect.mockRejectedValue(
         new Error('NOT_GAME_PARTICIPANT'),
@@ -134,7 +134,7 @@ describe('GameGateway', () => {
 
     it('should accept a clue from an authenticated player', async () => {
         const acceptedClue = {
-            gameId: 'game-123',
+            gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b',
             roundNumber: 1,
             userId: 42,
             clue: 'Ocean',
@@ -145,9 +145,9 @@ describe('GameGateway', () => {
         } as unknown as Socket;
 
         const ack = vi.fn();
-        await gateway.handleSubmitClue({ gameId: 'game-123', clue: 'Ocean' },client,ack);
+        await gateway.handleSubmitClue({ gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', clue: 'Ocean' },client,ack);
 
-        expect(submitClue).toHaveBeenCalledWith('game-123',42,'Ocean');
+        expect(submitClue).toHaveBeenCalledWith('d1636ac8-350e-4488-a9f1-5ee7167dc35b',42,'Ocean');
         expect(ack).toHaveBeenCalledWith({ok: true,acceptedClue});
     });
 
@@ -158,9 +158,9 @@ describe('GameGateway', () => {
         } as unknown as Socket;
 
         const ack = vi.fn();
-        await gateway.handleSubmitClue({ gameId: 'game-123', clue: 'Ocean' },client,ack);
+        await gateway.handleSubmitClue({ gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', clue: 'Ocean' },client,ack);
 
-        expect(submitClue).toHaveBeenCalledWith('game-123',42,'Ocean');
+        expect(submitClue).toHaveBeenCalledWith('d1636ac8-350e-4488-a9f1-5ee7167dc35b',42,'Ocean');
         expect(ack).toHaveBeenCalledWith({
             ok: false,
             error: {
@@ -175,7 +175,7 @@ describe('GameGateway', () => {
         } as unknown as Socket;
         const ack = vi.fn();
         await gateway.handleSubmitClue(
-            { gameId: 'game-123', clue: 'Ocean' },client,ack
+            { gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', clue: 'Ocean' },client,ack
         );
         expect(submitClue).not.toHaveBeenCalled();
         expect(ack).toHaveBeenCalledWith({
@@ -194,9 +194,9 @@ describe('GameGateway', () => {
         } as unknown as Socket;
 
         const ack = vi.fn();
-        await gateway.handleSubmitVote({ gameId: 'game-123', targetUserId: 99 },client,ack);
+        await gateway.handleSubmitVote({ gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', targetUserId: 99 },client,ack);
 
-        expect(submitVote).toHaveBeenCalledWith('game-123',42,99);
+        expect(submitVote).toHaveBeenCalledWith('d1636ac8-350e-4488-a9f1-5ee7167dc35b',42,99);
         expect(ack).toHaveBeenCalledWith({ok: true});
     });
 
@@ -207,9 +207,9 @@ describe('GameGateway', () => {
         } as unknown as Socket;
 
         const ack = vi.fn();
-        await gateway.handleSubmitVote({ gameId: 'game-123', targetUserId: 99 },client,ack);
+        await gateway.handleSubmitVote({ gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', targetUserId: 99 },client,ack);
 
-        expect(submitVote).toHaveBeenCalledWith('game-123',42,99);
+        expect(submitVote).toHaveBeenCalledWith('d1636ac8-350e-4488-a9f1-5ee7167dc35b',42,99);
         expect(ack).toHaveBeenCalledWith({
             ok: false,
             error: {
@@ -225,7 +225,7 @@ describe('GameGateway', () => {
         } as unknown as Socket;
         const ack = vi.fn();
         await gateway.handleSubmitVote(
-            { gameId: 'game-123', targetUserId: 99 },client,ack
+            { gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', targetUserId: 99 },client,ack
         );
         expect(submitVote).not.toHaveBeenCalled();
         expect(ack).toHaveBeenCalledWith({
@@ -243,7 +243,7 @@ describe('GameGateway', () => {
         } as unknown as Socket;
         const ack = vi.fn();
         await gateway.handleSubmitVote(
-            { gameId: 'game-123', targetUserId: -1 },client,ack
+            { gameId: 'd1636ac8-350e-4488-a9f1-5ee7167dc35b', targetUserId: -1 },client,ack
         );
         expect(submitVote).not.toHaveBeenCalled();
         expect(ack).toHaveBeenCalledWith({
