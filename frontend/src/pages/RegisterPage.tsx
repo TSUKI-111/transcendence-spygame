@@ -25,14 +25,9 @@ export default function RegisterPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!avatarFile) {
-      setAvatarPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(avatarFile);
-    setAvatarPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [avatarFile]);
+    if (!avatarPreview) return;
+    return () => URL.revokeObjectURL(avatarPreview);
+  }, [avatarPreview]);
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -48,6 +43,7 @@ export default function RegisterPage() {
     }
     setError("");
     setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
   }
 
   async function Handlesubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -238,6 +234,7 @@ export default function RegisterPage() {
                   onClick={() => {
                     setAvatarId(Number(id));
                     setAvatarFile(null);
+                    setAvatarPreview(null);
                   }}
                   className={`rounded-full ring-2 ${!avatarFile && avatarId === Number(id) ? "ring-lime-300" : "ring-violet-500/40"}`}
                 >
