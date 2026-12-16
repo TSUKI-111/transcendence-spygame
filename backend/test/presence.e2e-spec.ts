@@ -54,10 +54,7 @@ describe('Presence — privacy and multiple sessions', () => {
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
 
-    if (
-      !databaseUrl ||
-      new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`
-    ) {
+    if (!databaseUrl || new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`) {
       throw new Error(
         'Tests refused: DATABASE_URL must target transcendence_test',
       );
@@ -83,6 +80,7 @@ describe('Presence — privacy and multiple sessions', () => {
           provide: RoomsService,
           useValue: {
             verifyPlayerMembership: vi.fn(),
+            findWaitingRoomMemberships: vi.fn().mockResolvedValue([]),
           },
         },
         {
@@ -257,9 +255,12 @@ describe('Presence — privacy and multiple sessions', () => {
     cookie: string,
     expected: Array<{ userId: number; online: boolean }>,
   ) {
-    await vi.waitFor(async () => {
-      expect(await readPresence(cookie)).toEqual(expected);
-    }, { timeout: 5_000, interval: 50 });
+    await vi.waitFor(
+      async () => {
+        expect(await readPresence(cookie)).toEqual(expected);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
   }
 
   async function logout(cookie: string) {
@@ -283,9 +284,7 @@ describe('Presence — privacy and multiple sessions', () => {
     expect(cookieB1).not.toBe(cookieB2);
 
     // Aucun accès anonyme, en HTTP comme en Socket.IO.
-    await request(baseUrl)
-      .get('/friends/presence')
-      .expect(401);
+    await request(baseUrl).get('/friends/presence').expect(401);
 
     await expect(connect()).rejects.toThrow('Unauthorized connection');
 
@@ -325,11 +324,12 @@ describe('Presence — privacy and multiple sessions', () => {
     const firstSocketId = b1First.id!;
     b1First.disconnect();
 
-    await vi.waitFor(() => {
-      expect(
-        socketServer!.sockets.sockets.has(firstSocketId),
-      ).toBe(false);
-    }, { timeout: 5_000, interval: 50 });
+    await vi.waitFor(
+      () => {
+        expect(socketServer!.sockets.sockets.has(firstSocketId)).toBe(false);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
 
     await expectPresence(cookieA, [{ userId: idB, online: true }]);
 
@@ -338,10 +338,13 @@ describe('Presence — privacy and multiple sessions', () => {
 
     await logout(cookieB1);
 
-    await vi.waitFor(() => {
-      expect(b1Second.connected).toBe(false);
-      expect(b1Third.connected).toBe(false);
-    }, { timeout: 5_000, interval: 50 });
+    await vi.waitFor(
+      () => {
+        expect(b1Second.connected).toBe(false);
+        expect(b1Third.connected).toBe(false);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
 
     // B2 est une autre session : elle doit rester utilisable.
     expect(b2.connected).toBe(true);
@@ -360,9 +363,7 @@ describe('Presence — privacy and multiple sessions', () => {
       .set('Cookie', cookieB1)
       .expect(401);
 
-    await expect(connect(cookieB1)).rejects.toThrow(
-      'Unauthorized connection',
-    );
+    await expect(connect(cookieB1)).rejects.toThrow('Unauthorized connection');
 
     expect(b2.connected).toBe(true);
 
@@ -402,9 +403,12 @@ describe('Presence — privacy and multiple sessions', () => {
     // Révoquer la dernière session connectée rend B hors ligne.
     await logout(cookieB2);
 
-    await vi.waitFor(() => {
-      expect(b2.connected).toBe(false);
-    }, { timeout: 5_000, interval: 50 });
+    await vi.waitFor(
+      () => {
+        expect(b2.connected).toBe(false);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
 
     await expectPresence(cookieA, [{ userId: idB, online: false }]);
     await expectPresence(cookieC, []);

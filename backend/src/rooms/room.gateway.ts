@@ -60,6 +60,11 @@ export class RoomGateway
     string,
     ReturnType<typeof setTimeout>
   >();
+  private recoveryRetryTimer?: ReturnType<typeof setTimeout>;
+  private recoveryRetryDelayMs = 5_000;
+  private readonly recoveryRetryMaxDelayMs = 60_000;
+  private recoveryInProgress = false;
+  private isDestroyed = false;
 
   constructor(
     private readonly roomEventsPublisher: RoomEventsPublisher,
@@ -101,9 +106,67 @@ export class RoomGateway
         }
       },
     );
+    void this.recoverWaitingRoomDisconnectTimers();
+  }
+
+  private async recoverWaitingRoomDisconnectTimers(): Promise<void> {
+    if (this.isDestroyed || this.recoveryInProgress) return;
+
+    this.recoveryInProgress = true;
+
+    try {
+      const memberships = await this.roomsService.findWaitingRoomMemberships();
+
+      if (this.isDestroyed) return;
+
+      for (const membership of memberships) {
+        this.scheduleDisconnectedPlayerRemoval(
+          membership.roomId,
+          membership.userId,
+        );
+      }
+
+      this.recoveryRetryDelayMs = 5_000;
+
+      this.logger.log(
+        `Scheduled disconnect recovery for ${memberships.length} waiting-room memberships`,
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        'Failed to recover waiting-room disconnect timers',
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      this.scheduleRecoveryRetry();
+    } finally {
+      this.recoveryInProgress = false;
+    }
+  }
+
+  private scheduleRecoveryRetry(): void {
+    if (this.isDestroyed || this.recoveryRetryTimer) return;
+
+    const delay = this.recoveryRetryDelayMs;
+
+    this.recoveryRetryDelayMs = Math.min(
+      delay * 2,
+      this.recoveryRetryMaxDelayMs,
+    );
+
+    this.recoveryRetryTimer = setTimeout(() => {
+      this.recoveryRetryTimer = undefined;
+      void this.recoverWaitingRoomDisconnectTimers();
+    }, delay);
   }
 
   onModuleDestroy(): void {
+    this.isDestroyed = true;
+
+    if (this.recoveryRetryTimer) {
+      clearTimeout(this.recoveryRetryTimer);
+      this.recoveryRetryTimer = undefined;
+    }
+
     this.subscription?.unsubscribe();
 
     for (const timer of this.disconnectTimers.values()) {
@@ -237,7 +300,10 @@ export class RoomGateway
 
     const server = this.socketServerRef.get();
     if (!server) {
-      this.disconnectTimers.delete(key);
+      this.logger.warn(
+        `Socket server unavailable while recovering room ${roomId}; retrying`,
+      );
+      this.scheduleDisconnectedPlayerRemoval(roomId, userId);
       return;
     }
 
@@ -262,6 +328,8 @@ export class RoomGateway
         `Failed to remove disconnected player ${userId} from room ${roomId}`,
         error instanceof Error ? error.stack : String(error),
       );
+
+      this.scheduleDisconnectedPlayerRemoval(roomId, userId);
     } finally {
       if (this.disconnectTimers.get(key) === timer) {
         this.disconnectTimers.delete(key);

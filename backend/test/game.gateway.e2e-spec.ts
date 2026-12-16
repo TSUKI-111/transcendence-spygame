@@ -9,8 +9,16 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { io } from 'socket.io-client';
 import type { Socket as ClientSocket } from 'socket.io-client';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {Server} from 'socket.io';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import type { Server } from 'socket.io';
 import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -84,7 +92,10 @@ describe('GameGateway Socket.IO E2E', () => {
         },
         {
           provide: RoomsService,
-          useValue: { verifyPlayerMembership: vi.fn() },
+          useValue: {
+            verifyPlayerMembership: vi.fn(),
+            findWaitingRoomMemberships: vi.fn().mockResolvedValue([]),
+          },
         },
         {
           provide: GameService,
@@ -109,11 +120,13 @@ describe('GameGateway Socket.IO E2E', () => {
 
     app = moduleRef.createNestApplication();
     app.use(cookieParser());
-    app.useGlobalPipes(new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    }));
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
 
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
@@ -147,7 +160,9 @@ describe('GameGateway Socket.IO E2E', () => {
 
     const raw = response.headers['set-cookie'];
     const cookies = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const header = cookies.find(cookie => cookie.startsWith(`${COOKIE_NAME}=`));
+    const header = cookies.find((cookie) =>
+      cookie.startsWith(`${COOKIE_NAME}=`),
+    );
 
     if (!header) throw new Error('Session cookie is missing');
     return header.split(';')[0]!;
@@ -176,7 +191,7 @@ describe('GameGateway Socket.IO E2E', () => {
         resolve(client);
       });
 
-      client.once('connect_error', error => {
+      client.once('connect_error', (error) => {
         clearTimeout(timer);
         client.disconnect();
         reject(error);
@@ -195,7 +210,9 @@ describe('GameGateway Socket.IO E2E', () => {
     const client = await connect(cookie);
 
     try {
-      const response = await client.timeout(3000).emitWithAck('game.get_state', { gameId });
+      const response = await client
+        .timeout(3000)
+        .emitWithAck('game.get_state', { gameId });
 
       expect(getPlayerState).toHaveBeenCalledWith(gameId, userId);
       expect(response).toEqual({ ok: true, state });
@@ -218,30 +235,35 @@ describe('GameGateway Socket.IO E2E', () => {
     bob.on('game.state', bobReceivedState);
 
     try {
-        const response = await alice.timeout(3000).emitWithAck('game.get_state', { gameId });
+      const response = await alice
+        .timeout(3000)
+        .emitWithAck('game.get_state', { gameId });
 
-        expect(response).toEqual({ ok: true, state });
-        expect(getPlayerState).toHaveBeenCalledWith(gameId, userId);
-        expect(bobReceivedState).not.toHaveBeenCalled();
+      expect(response).toEqual({ ok: true, state });
+      expect(getPlayerState).toHaveBeenCalledWith(gameId, userId);
+      expect(bobReceivedState).not.toHaveBeenCalled();
     } finally {
-        alice.disconnect();
-        bob.disconnect();
+      alice.disconnect();
+      bob.disconnect();
     }
-});
+  });
   it('broadcasts game events to authorized players', async () => {
     const gameId = '11111111-1111-4111-8111-111111111111';
     const roomId = '22222222-2222-4222-8222-222222222222';
     const cookie = await login();
     const client = await connect(cookie);
-    try{
+    try {
       client.emit('room.join', { roomId });
-      await vi.waitFor(() =>{
-        const members = socketServer.sockets.adapter.rooms.get(roomId);
-        expect(members?.has(client.id!)).toBe(true);
-      },{
-        timeout: 3000,
-        interval: 20,
-      })
+      await vi.waitFor(
+        () => {
+          const members = socketServer.sockets.adapter.rooms.get(roomId);
+          expect(members?.has(client.id!)).toBe(true);
+        },
+        {
+          timeout: 3000,
+          interval: 20,
+        },
+      );
       const receivedEvent = new Promise<unknown>((resolve, reject) => {
         const timeout = setTimeout(() => {
           reject(new Error('Timeout waiting for game.phase_changed'));
@@ -255,13 +277,19 @@ describe('GameGateway Socket.IO E2E', () => {
       const event = {
         name: 'game.phase_changed' as const,
         roomId,
-        payload: { gameId, roomId, phase:'DISCUSSION' as const, roundNumber: 1, phaseEndsAt: new Date().toISOString() },
+        payload: {
+          gameId,
+          roomId,
+          phase: 'DISCUSSION' as const,
+          roundNumber: 1,
+          phaseEndsAt: new Date().toISOString(),
+        },
       };
       const gameEvents = app!.get(GameEventsService);
       await gameEvents.publish(event);
       expect(canReceiveGameEvents).toHaveBeenCalledWith(gameId, userId);
       expect(await receivedEvent).toEqual(event.payload);
-    }finally{
+    } finally {
       client.disconnect();
     }
   });

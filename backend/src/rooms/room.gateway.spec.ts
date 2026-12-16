@@ -27,6 +27,7 @@ describe('RoomGateway', () => {
   };
   let reconnectFromRoom: ReturnType<typeof vi.fn>;
   let removeDisconnectedPlayerFromWaitingRoom: ReturnType<typeof vi.fn>;
+  let findWaitingRoomMemberships: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     publisher = new RoomEventsPublisher();
@@ -34,6 +35,7 @@ describe('RoomGateway', () => {
     verifyPlayerMembership = vi.fn().mockResolvedValue(undefined);
     authenticate = vi.fn().mockResolvedValue(undefined);
     fetchSockets = vi.fn().mockResolvedValue([]);
+    findWaitingRoomMemberships = vi.fn().mockResolvedValue([]);
 
     mockServer = {
       use: vi.fn(),
@@ -49,6 +51,7 @@ describe('RoomGateway', () => {
     const roomsService = {
       verifyPlayerMembership,
       removeDisconnectedPlayerFromWaitingRoom,
+      findWaitingRoomMemberships,
     } as unknown as RoomsService;
 
     const wsAuth = {
@@ -438,6 +441,107 @@ describe('RoomGateway', () => {
         roomId,
         userId,
       );
+    });
+
+    it('recovers disconnect timers for waiting-room memberships', async () => {
+      vi.useFakeTimers();
+
+      findWaitingRoomMemberships.mockResolvedValue([
+        { roomId: 'room-1', userId: 10 },
+        { roomId: 'room-1', userId: 20 },
+        { roomId: 'room-2', userId: 30 },
+      ]);
+
+      await gateway['recoverWaitingRoomDisconnectTimers']();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(fetchSockets).toHaveBeenCalledTimes(3);
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledTimes(3);
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledWith(
+        'room-1',
+        10,
+      );
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledWith(
+        'room-1',
+        20,
+      );
+
+      expect(removeDisconnectedPlayerFromWaitingRoom).toHaveBeenCalledWith(
+        'room-2',
+        30,
+      );
+    });
+
+    it('retries waiting-room recovery after a database failure', async () => {
+      vi.useFakeTimers();
+
+      const loggerError = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        // Let the initial afterInit recovery finish.
+        await vi.waitFor(() =>
+          expect(gateway['recoveryInProgress']).toBe(false),
+        );
+
+        findWaitingRoomMemberships
+          .mockRejectedValueOnce(new Error('Database unavailable'))
+          .mockResolvedValueOnce([{ roomId: 'room-recovered', userId: 42 }]);
+
+        await gateway['recoverWaitingRoomDisconnectTimers']();
+
+        expect(findWaitingRoomMemberships).toHaveBeenCalledTimes(2);
+        expect(loggerError).toHaveBeenCalledWith(
+          'Failed to recover waiting-room disconnect timers',
+          expect.stringContaining('Database unavailable'),
+        );
+
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(findWaitingRoomMemberships).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(findWaitingRoomMemberships).toHaveBeenCalledTimes(3);
+      } finally {
+        loggerError.mockRestore();
+      }
+    });
+
+    it('cancels pending recovery retries on module destroy', async () => {
+      vi.useFakeTimers();
+
+      const loggerError = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        await vi.waitFor(() =>
+          expect(gateway['recoveryInProgress']).toBe(false),
+        );
+
+        findWaitingRoomMemberships.mockRejectedValueOnce(
+          new Error('Database unavailable'),
+        );
+
+        await gateway['recoverWaitingRoomDisconnectTimers']();
+
+        const callsBeforeDestroy = findWaitingRoomMemberships.mock.calls.length;
+
+        gateway.onModuleDestroy();
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(findWaitingRoomMemberships).toHaveBeenCalledTimes(
+          callsBeforeDestroy,
+        );
+      } finally {
+        loggerError.mockRestore();
+      }
     });
   });
 });

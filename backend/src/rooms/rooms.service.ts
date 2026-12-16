@@ -728,6 +728,31 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async findWaitingRoomMemberships(): Promise<
+    Array<{ roomId: string; userId: number }>
+  > {
+    const rooms = await this.prisma.room.findMany({
+      where: {
+        status: 'WAITING',
+      },
+      select: {
+        id: true,
+        players: {
+          select: {
+            userId: true,
+          },
+        },
+      },
+    });
+
+    return rooms.flatMap((room) =>
+      room.players.map((player) => ({
+        roomId: room.id,
+        userId: player.userId,
+      })),
+    );
+  }
+
   async removeDisconnectedPlayerFromWaitingRoom(
     roomId: string,
     userId: number,

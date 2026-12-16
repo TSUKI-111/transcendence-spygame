@@ -11,14 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import type { Server } from 'socket.io';
 import { SocketServerRef } from '../src/rooms/socket-server-ref.service.js';
 import { GamePresenceLifecycleService } from '../src/game/game-presence-lifecycle.service.js';
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuthModule } from '../src/auth/auth.module.js';
 import { CsrfOriginGuard } from '../src/auth/guards/csrf-origin.guard.js';
@@ -27,7 +20,6 @@ import { RoomGateway } from '../src/rooms/room.gateway.js';
 import { RoomEventsPublisher } from '../src/rooms/events/room-events.publisher.js';
 import { RoomsService } from '../src/rooms/rooms.service.js';
 import { AuthThrottleGuard } from '../src/auth/guards/auth-throttle.guard.js';
-
 
 const TEST_DATABASE = 'transcendence_test';
 const ORIGIN = 'https://localhost:8443';
@@ -54,10 +46,7 @@ describe('Socket.IO authentication — real sessions', () => {
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
 
-    if (
-      !databaseUrl ||
-      new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`
-    ) {
+    if (!databaseUrl || new URL(databaseUrl).pathname !== `/${TEST_DATABASE}`) {
       throw new Error(
         'Tests refused: DATABASE_URL must target transcendence_test',
       );
@@ -88,6 +77,7 @@ describe('Socket.IO authentication — real sessions', () => {
           provide: RoomsService,
           useValue: {
             verifyPlayerMembership: vi.fn(),
+            findWaitingRoomMemberships: vi.fn().mockResolvedValue([]),
           },
         },
         {
@@ -374,9 +364,7 @@ describe('Socket.IO authentication — real sessions', () => {
 
         const timer = setTimeout(() => {
           client.off('disconnect', onDisconnect);
-          reject(
-            new Error('The socket remains connected after expiration'),
-          );
+          reject(new Error('The socket remains connected after expiration'));
         }, 8_000);
 
         client.once('disconnect', onDisconnect);
@@ -387,10 +375,7 @@ describe('Socket.IO authentication — real sessions', () => {
       expect(client.connected).toBe(false);
       expect(serverSocket?.data.user).toBeUndefined();
 
-      await request(baseUrl)
-        .get('/auth/me')
-        .set('Cookie', cookie)
-        .expect(401);
+      await request(baseUrl).get('/auth/me').set('Cookie', cookie).expect(401);
 
       await expectRefused(cookie);
     } finally {
