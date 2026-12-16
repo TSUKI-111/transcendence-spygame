@@ -3,7 +3,6 @@ import roomsimg from "../assets/icons/rooms.png";
 import playimg from "../assets/icons/crown_white.png";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { useLocation } from "react-router-dom";
 import friendsimg from "../assets/icons/friends.png";
 import userimg from "../assets/icons/user.png";
 import { useEffect } from "react";
@@ -25,10 +24,6 @@ export default function AppLayout() {
   }, [user]);
 
   const navigate = useNavigate();
-  const location = useLocation();
-  const isInLobby =
-    location.pathname.startsWith("/lobby/") ||
-    location.pathname.includes("/game/");
 
   async function handleLogout() {
     socket.disconnect();
@@ -53,9 +48,6 @@ export default function AppLayout() {
               key={link.to}
               to={link.to}
               end
-              onClick={(e) => {
-                if (isInLobby) e.preventDefault();
-              }}
               className={({ isActive }) =>
                 "flex flex-row items-center justify-center gap-2 rounded-lg px-2 py-2 my-1 text-sm md:justify-start md:gap-3 md:px-3 md:w-full " +
                 (isActive
@@ -69,7 +61,7 @@ export default function AppLayout() {
           ))}
         </nav>
         <button
-          onClick={() => { if (!isInLobby) handleLogout(); }}
+          onClick={handleLogout}
           className="shrink-0 rounded-lg px-2 py-2 text-sm text-slate-300 bg-fuchsia-900 hover:bg-rose-800 md:mt-auto md:px-3 md:text-left"
         >
           Logout
@@ -79,7 +71,7 @@ export default function AppLayout() {
         <div className="flex flex-1 flex-col">
           <Outlet />
         </div>
-        {!isInLobby && <Footer />}
+        <Footer />
       </main>
     </div>
   );

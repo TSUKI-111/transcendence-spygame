@@ -24,8 +24,8 @@ export default function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/friends" element={<FriendsPage />} />
         <Route path="/friends/:userId" element={<FriendProfilePage />} />
-        <Route path="/lobby/:roomId" element={<LobbyPage />} />
       </Route>
+        <Route path="/lobby/:roomId" element={<LobbyPage />} />
         <Route path="/rooms/:roomId/game/:gameId" element={<GamePage />} />
       </Route>
       <Route path="/" element={<HomePage />} />
