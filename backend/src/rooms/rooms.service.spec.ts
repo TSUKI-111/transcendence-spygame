@@ -1936,77 +1936,80 @@ describe('RoomsService', () => {
       reason: 'INTERNAL_ERROR',
     };
 
-    it.each([result, technicalResult])('publishes room.finished and cleans up the terminal game and room: $status', async (finalResult) => {
-      roomUpdateManyMock.mockResolvedValue({ count: 1 });
-      roomPlayerCountMock.mockResolvedValue(0);
-      queryRawMock.mockResolvedValue([{ id: roomId }]);
-      gameDeleteManyMock.mockResolvedValue({ count: 1 });
+    it.each([result, technicalResult])(
+      'publishes room.finished and cleans up the terminal game and room: $status',
+      async (finalResult) => {
+        roomUpdateManyMock.mockResolvedValue({ count: 1 });
+        roomPlayerCountMock.mockResolvedValue(0);
+        queryRawMock.mockResolvedValue([{ id: roomId }]);
+        gameDeleteManyMock.mockResolvedValue({ count: 1 });
 
-      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+        roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
 
-      txGameFindUniqueMock.mockResolvedValue({
-        id: gameId,
-        phase: finalResult.status,
-        roomId,
-      });
+        txGameFindUniqueMock.mockResolvedValue({
+          id: gameId,
+          phase: finalResult.status,
+          roomId,
+        });
 
-      roomDeleteManyMock.mockResolvedValue({ count: 1 });
+        roomDeleteManyMock.mockResolvedValue({ count: 1 });
 
-      const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
-      const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
-      await roomsService.onGameEnded(finalResult);
+        const publishSpy = vi.spyOn(roomEventsPublisher, 'publishRoomFinished');
+        const gameDeletedSpy = vi.spyOn(gameEventsService, 'publish');
+        await roomsService.onGameEnded(finalResult);
 
-      expect(gameDeletedSpy).toHaveBeenCalledWith({
-        name: 'game.deleted',
-        roomId,
-        payload: { gameId },
-      });
-      expect(roomUpdateManyMock).toHaveBeenCalledWith({
-        where: {
-          id: roomId,
-          status: 'IN_GAME',
-        },
-        data: {
-          status: 'FINISHED',
-        },
-      });
+        expect(gameDeletedSpy).toHaveBeenCalledWith({
+          name: 'game.deleted',
+          roomId,
+          payload: { gameId },
+        });
+        expect(roomUpdateManyMock).toHaveBeenCalledWith({
+          where: {
+            id: roomId,
+            status: 'IN_GAME',
+          },
+          data: {
+            status: 'FINISHED',
+          },
+        });
 
-      expect(publishSpy).toHaveBeenCalledWith({
-        roomId,
-        gameId,
-        status: finalResult.status,
-        winner: finalResult.winner,
-        reason: finalResult.reason,
-        endedAt: finalResult.endedAt,
-      });
+        expect(publishSpy).toHaveBeenCalledWith({
+          roomId,
+          gameId,
+          status: finalResult.status,
+          winner: finalResult.winner,
+          reason: finalResult.reason,
+          endedAt: finalResult.endedAt,
+        });
 
-      expect(voteDeleteManyMock).toHaveBeenCalledWith({
-        where: { round: { gameId } },
-      });
+        expect(voteDeleteManyMock).toHaveBeenCalledWith({
+          where: { round: { gameId } },
+        });
 
-      expect(clueDeleteManyMock).toHaveBeenCalledWith({
-        where: { round: { gameId } },
-      });
+        expect(clueDeleteManyMock).toHaveBeenCalledWith({
+          where: { round: { gameId } },
+        });
 
-      expect(gameRoundDeleteManyMock).toHaveBeenCalledWith({
-        where: { gameId },
-      });
+        expect(gameRoundDeleteManyMock).toHaveBeenCalledWith({
+          where: { gameId },
+        });
 
-      expect(gamePlayerDeleteManyMock).toHaveBeenCalledWith({
-        where: { gameId },
-      });
+        expect(gamePlayerDeleteManyMock).toHaveBeenCalledWith({
+          where: { gameId },
+        });
 
-      expect(gameDeleteManyMock).toHaveBeenCalledWith({
-        where: { id: gameId },
-      });
+        expect(gameDeleteManyMock).toHaveBeenCalledWith({
+          where: { id: gameId },
+        });
 
-      expect(roomDeleteManyMock).toHaveBeenCalledWith({
-        where: {
-          id: roomId,
-          status: 'FINISHED',
-        },
-      });
-    });
+        expect(roomDeleteManyMock).toHaveBeenCalledWith({
+          where: {
+            id: roomId,
+            status: 'FINISHED',
+          },
+        });
+      },
+    );
     it('does not publish game.deleted when no Game was deleted', async () => {
       roomUpdateManyMock.mockResolvedValue({ count: 1 });
       roomPlayerCountMock.mockResolvedValue(0);
@@ -2034,32 +2037,35 @@ describe('RoomsService', () => {
       );
     });
 
-    it.each([result, technicalResult])('preserves the terminal game while room players remain: $status', async (finalResult) => {
-      roomUpdateManyMock.mockResolvedValue({ count: 1 });
-      queryRawMock.mockResolvedValue([{ id: roomId }]);
-      roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
+    it.each([result, technicalResult])(
+      'preserves the terminal game while room players remain: $status',
+      async (finalResult) => {
+        roomUpdateManyMock.mockResolvedValue({ count: 1 });
+        queryRawMock.mockResolvedValue([{ id: roomId }]);
+        roomFindUniqueMock.mockResolvedValue({ status: 'FINISHED' });
 
-      txGameFindUniqueMock.mockResolvedValue({
-        id: gameId,
-        phase: finalResult.status,
-        roomId,
-      });
+        txGameFindUniqueMock.mockResolvedValue({
+          id: gameId,
+          phase: finalResult.status,
+          roomId,
+        });
 
-      roomPlayerCountMock.mockResolvedValue(2);
+        roomPlayerCountMock.mockResolvedValue(2);
 
-      await roomsService.onGameEnded(finalResult);
+        await roomsService.onGameEnded(finalResult);
 
-      expect(roomPlayerCountMock).toHaveBeenCalledWith({
-        where: { roomId },
-      });
+        expect(roomPlayerCountMock).toHaveBeenCalledWith({
+          where: { roomId },
+        });
 
-      expect(voteDeleteManyMock).not.toHaveBeenCalled();
-      expect(clueDeleteManyMock).not.toHaveBeenCalled();
-      expect(gameRoundDeleteManyMock).not.toHaveBeenCalled();
-      expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
-      expect(gameDeleteManyMock).not.toHaveBeenCalled();
-      expect(roomDeleteManyMock).not.toHaveBeenCalled();
-    });
+        expect(voteDeleteManyMock).not.toHaveBeenCalled();
+        expect(clueDeleteManyMock).not.toHaveBeenCalled();
+        expect(gameRoundDeleteManyMock).not.toHaveBeenCalled();
+        expect(gamePlayerDeleteManyMock).not.toHaveBeenCalled();
+        expect(gameDeleteManyMock).not.toHaveBeenCalled();
+        expect(roomDeleteManyMock).not.toHaveBeenCalled();
+      },
+    );
 
     it('does not publish room.finished twice for duplicate notifications', async () => {
       roomUpdateManyMock.mockResolvedValue({ count: 0 });
@@ -2147,6 +2153,51 @@ describe('RoomsService', () => {
       expect(queryRawMock).not.toHaveBeenCalled();
       expect(gameDeleteManyMock).not.toHaveBeenCalled();
       expect(roomDeleteManyMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findWaitingRoomMemberships', () => {
+    it('returns all player memberships from waiting rooms', async () => {
+      findManyMock.mockResolvedValue([
+        {
+          id: 'room-1',
+          players: [{ userId: 10 }, { userId: 20 }],
+        },
+        {
+          id: 'room-2',
+          players: [{ userId: 30 }],
+        },
+      ]);
+
+      const result = await roomsService.findWaitingRoomMemberships();
+
+      expect(findManyMock).toHaveBeenCalledWith({
+        where: {
+          status: 'WAITING',
+        },
+        select: {
+          id: true,
+          players: {
+            select: {
+              userId: true,
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual([
+        { roomId: 'room-1', userId: 10 },
+        { roomId: 'room-1', userId: 20 },
+        { roomId: 'room-2', userId: 30 },
+      ]);
+    });
+
+    it('returns an empty array when there are no waiting rooms', async () => {
+      findManyMock.mockResolvedValue([]);
+
+      await expect(roomsService.findWaitingRoomMemberships()).resolves.toEqual(
+        [],
+      );
     });
   });
 
