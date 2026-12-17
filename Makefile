@@ -42,4 +42,13 @@ logs:
 status:
 	docker compose ps
 
-.PHONY: all setup-env setup-certs up stop down logs status
+clean:
+	docker compose down --rmi local --remove-orphans
+
+fclean:
+	docker compose down --rmi local --remove-orphans --volumes
+
+re: clean
+	$(MAKE) up
+
+.PHONY: all setup-env setup-certs up stop down logs status clean fclean re

@@ -114,9 +114,19 @@ is self-signed.
 | `make down` | Stop and remove containers and the Compose network |
 | `make status` | Display container status |
 | `make logs` | Follow container logs |
+| `make clean` | Remove containers, networks, orphan containers and local images while preserving persistent volumes |
+| `make fclean` | Perform a full cleanup, including removal of persistent volumes |
+| `make re` | Clean, rebuild and restart the application while preserving persistent volumes |
 
-Stopping or removing containers with these commands preserves
-the PostgreSQL and avatar volumes.
+The `make stop`, `make down`, `make clean` and `make re`
+commands preserve PostgreSQL and avatar data.
+
+**Warning:** `make fclean` permanently removes the PostgreSQL
+and avatar volumes without confirmation. Use it only when
+a complete data reset is intended.
+
+Environment files, TLS certificates and host-side database
+backups are preserved.
 
 ### Remote Multiplayer Setup
 
