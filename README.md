@@ -118,6 +118,117 @@ is self-signed.
 Stopping or removing containers with these commands preserves
 the PostgreSQL and avatar volumes.
 
+### Remote Multiplayer Setup
+
+The application supports multiplayer across separate computers
+connected to the same reachable network.
+
+Only the host computer needs to clone the repository and run
+Docker Compose. Other players only need a web browser.
+
+#### 1. Identify the Host IP Address
+
+On the host computer, run:
+
+```bash
+ip -br -4 addr
+```
+
+Identify the IPv4 address of the active Ethernet or Wi-Fi
+interface. Do not use the loopback or Docker bridge addresses.
+
+For the following examples, assume the host IP is `192.168.1.50`.
+Replace it with the actual address of the deployment computer.
+
+#### 2. Configure the Application Origin
+
+Create the environment file if it does not already exist:
+
+```bash
+make setup-env
+```
+
+Update the existing `.env` file:
+
+```env
+APP_ORIGIN=https://192.168.1.50:8443
+```
+
+Keep the other environment variables unchanged.
+
+The backend validates HTTP and WebSocket origins against
+`APP_ORIGIN`. All players, including the host, must therefore
+access the application using the configured URL.
+
+#### 3. Configure HTTPS
+
+If no valid certificate exists for the host IP address,
+generate a matching certificate. Existing certificates and
+private keys may be backed up securely before replacement.
+
+Generate a certificate containing the host IP address:
+
+```bash
+mkdir -p nginx/certs
+
+openssl req -x509 -nodes -days 365 \
+  -newkey rsa:2048 \
+  -keyout nginx/certs/dev.key \
+  -out nginx/certs/dev.crt \
+  -subj "/CN=192.168.1.50" \
+  -addext "subjectAltName=DNS:localhost,IP:192.168.1.50"
+```
+
+The certificate is self-signed. Clients must establish trust
+in the certificate using their browser or operating system's
+certificate trust mechanism.
+
+Never distribute or commit the private key.
+
+#### 4. Start the Application
+
+```bash
+docker compose up --build -d --wait
+docker compose restart nginx
+```
+
+This applies the updated environment configuration and TLS
+certificate without removing persistent database volumes.
+
+#### 5. Connect Remote Players
+
+Every player must open the same application URL:
+
+```text
+https://192.168.1.50:8443
+```
+
+Only Nginx is exposed to the network. The backend and PostgreSQL
+remain accessible through the internal Docker network.
+
+The host firewall and network must allow clients to reach
+port 8443.
+
+If the host IP changes, update `APP_ORIGIN`, generate a
+matching certificate and apply the configuration again.
+
+#### Returning to Local Development
+
+Set `APP_ORIGIN` back to:
+
+```env
+APP_ORIGIN=https://localhost:8443
+```
+
+The certificate generated above also includes localhost.
+
+Apply the updated configuration:
+
+```bash
+docker compose up -d --wait
+docker compose restart nginx
+```
+
 ### Manual Setup
 
 The following sections describe the equivalent manual setup
