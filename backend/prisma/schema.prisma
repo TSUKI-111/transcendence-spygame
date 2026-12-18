@@ -12,11 +12,6 @@ datasource db {
   provider = "postgresql"
 }
 
-model FoundationTest {
-  id      Int    @id @default(autoincrement())
-  message String
-}
-
 model User {
   id           Int      @id @default(autoincrement())
   username     String   @unique
