@@ -110,7 +110,7 @@ export class WsSessionAuthService {
           return;
         }
 
-        // Limite compatible avec les délais des timers Node.js.
+        
         expiryTimer = setTimeout(
           checkExpiry,
           Math.min(remaining, 2_147_483_647),
