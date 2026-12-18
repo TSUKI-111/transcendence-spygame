@@ -1,6 +1,3 @@
-// ============================================================================
-// NestJS
-// ============================================================================
 import {
   Body,
   Controller,
@@ -13,37 +10,15 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-
-// ============================================================================
-
-// ============================================================================
-// Authentication
-// ============================================================================
 import { SessionAuthGuard } from '../auth/guards/session-auth.guard.js';
 import type { RequestWithUser } from '../auth/types/request-with-user.type.js';
-
-// ============================================================================
-// DTOs
-// ============================================================================
 import { CreateRoomDto } from './dto/create-room.dto.js';
 import { JoinRoomByCodeDto } from './dto/join-room.dto.js';
-
-// ============================================================================
-// Services
-// ============================================================================
 import { RoomsService } from './rooms.service.js';
-
-// ============================================================================
-// Controller
-// ============================================================================
 @UseGuards(SessionAuthGuard)
 @Controller('rooms')
 export class RoomsController {
   constructor(private readonly roomsService: RoomsService) {}
-
-  // ==========================================================================
-  // 1. ROOM CREATION AND QUERIES
-  // ==========================================================================
 
   @Post()
   async create(@Body() dto: CreateRoomDto, @Req() req: RequestWithUser) {
@@ -62,10 +37,6 @@ export class RoomsController {
   ) {
     return this.roomsService.findOne(id, req.user!.id);
   }
-
-  // ==========================================================================
-  // 2. ROOM MEMBERSHIP
-  // ==========================================================================
 
   @Post(':id/join')
   @HttpCode(HttpStatus.OK)
@@ -102,10 +73,6 @@ export class RoomsController {
   ) {
     return this.roomsService.leaveRoom(id, req.user!.id);
   }
-
-  // ==========================================================================
-  // 3. GAME OPERATIONS
-  // ==========================================================================
 
   @Post(':id/start')
   @HttpCode(HttpStatus.OK)

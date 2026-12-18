@@ -1,6 +1,3 @@
-// ============================================================================
-// NestJS
-// ============================================================================
 import {
   BadRequestException,
   ConflictException,
@@ -21,14 +18,8 @@ import {
   WsException,
 } from '@nestjs/websockets';
 
-// ============================================================================
-// Socket.IO
-// ============================================================================
 import type { Server, Socket } from 'socket.io';
 
-// ============================================================================
-// Chat module
-// ============================================================================
 import { ChatService } from './chat.service.js';
 import { GetHistoryDto } from './dto/get-history.dto.js';
 import { SendMessageDto } from './dto/send-message.dto.js';
@@ -53,17 +44,9 @@ export class ChatGateway implements OnGatewayInit {
 
   constructor(private readonly chatService: ChatService) {}
 
-  // ==========================================================================
-  // 1. GATEWAY LIFECYCLE
-  // ==========================================================================
-
   afterInit(_server: Server): void {
     this.logger.log('ChatGateway initialized');
   }
-
-  // ==========================================================================
-  // 2. INCOMING CHAT EVENTS
-  // ==========================================================================
 
   @UseFilters(ChatWsExceptionFilter)
   @UsePipes(
@@ -128,10 +111,6 @@ export class ChatGateway implements OnGatewayInit {
       client.emit('chat.error', error);
     }
   }
-
-  // ==========================================================================
-  // 3. PRIVATE HELPERS
-  // ==========================================================================
 
   private getAuthenticatedUserId(client: Socket): number {
     const user = client.data.user as { id?: unknown } | undefined;

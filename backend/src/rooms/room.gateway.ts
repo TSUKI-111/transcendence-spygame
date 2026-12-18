@@ -1,6 +1,3 @@
-// ============================================================================
-// NestJS
-// ============================================================================
 import { ForbiddenException, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
@@ -11,36 +8,17 @@ import {
   WebSocketGateway,
   WsException,
 } from '@nestjs/websockets';
-
-// ============================================================================
-// Socket.IO and RxJS
-// ============================================================================
 import type { Server, Socket } from 'socket.io';
 import type { Subscription } from 'rxjs';
-
-// ============================================================================
-// M1 - Game module
-// ============================================================================
 import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
-
-// ============================================================================
-// Authentication
-// ============================================================================
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { WsSessionAuthService } from '../auth/ws-session-auth.service.js';
-
-// ============================================================================
-// M4 - Rooms module
-// ============================================================================
 import { JoinSocketRoomDto } from './dto/join-socket-room.dto.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import type { RoomPlayerLeftPayload } from './events/room-events.types.js';
 import { RoomsService } from './rooms.service.js';
 import { SocketServerRef } from './socket-server-ref.service.js';
 
-// ============================================================================
-// ROOM GATEWAY
-// ============================================================================
 @WebSocketGateway({
   cors: {
     origin: process.env.APP_ORIGIN,
@@ -50,9 +28,6 @@ import { SocketServerRef } from './socket-server-ref.service.js';
 export class RoomGateway
   implements OnGatewayInit, OnGatewayDisconnect, OnModuleDestroy
 {
-  // --------------------------------------------------------------------------
-  // Dependencies and internal state
-  // --------------------------------------------------------------------------
   private subscription?: Subscription;
   private readonly logger = new Logger(RoomGateway.name);
   private readonly disconnectGracePeriodMs = 30_000;
@@ -74,14 +49,9 @@ export class RoomGateway
     private readonly gamePresenceLifecycleService: GamePresenceLifecycleService,
   ) {}
 
-  // ==========================================================================
-  // 1. GATEWAY LIFECYCLE AND EVENT SUBSCRIPTIONS
-  // ==========================================================================
-
   afterInit(server: Server): void {
     this.socketServerRef.set(server);
 
-    // M2: authenticate every Socket.IO connection using its session cookie.
     server.use((socket, next) => {
       void this.wsAuth.authenticate(socket).then(
         () => next(),
@@ -89,7 +59,6 @@ export class RoomGateway
       );
     });
 
-    // M1/M4: broadcast room events to connected members.
     this.subscription = this.roomEventsPublisher.events$.subscribe(
       ({ event, payload }) => {
         server.to(payload.roomId).emit(event, payload);
@@ -176,7 +145,6 @@ export class RoomGateway
     this.disconnectTimers.clear();
   }
 
-  /** Start the M4 grace period only after the user's last room socket disconnects. */
   handleDisconnect(client: Socket): void {
     const user = (client.data as { user?: AuthenticatedUser }).user;
     const roomIds = (client.data as { roomIds?: unknown }).roomIds;
@@ -192,16 +160,11 @@ export class RoomGateway
     }
   }
 
-  // ==========================================================================
-  // 2. SOCKET ROOM MEMBERSHIP
-  // ==========================================================================
-
   @SubscribeMessage('room.join')
   async handleJoinRoom(
     @MessageBody() dto: JoinSocketRoomDto,
     @ConnectedSocket() client: Socket,
   ): Promise<void> {
-    // Validate the payload at runtime as WebSocket payloads are untrusted.
     if (
       !dto ||
       typeof dto.roomId !== 'string' ||
@@ -212,7 +175,6 @@ export class RoomGateway
       throw new WsException('Invalid room.join payload');
     }
 
-    // The user identity comes exclusively from the authenticated session.
     const user = (client.data as { user?: AuthenticatedUser }).user;
 
     if (!user || !Number.isInteger(user.id)) {
@@ -229,7 +191,6 @@ export class RoomGateway
       throw error;
     }
 
-    // Annuler uniquement après confirmation de l'appartenance.
     this.clearDisconnectTimer(dto.roomId, user.id);
 
     await client.join(dto.roomId);
@@ -255,10 +216,6 @@ export class RoomGateway
     }
   }
 
-  // ==========================================================================
-  // 3. PRIVATE SOCKET HELPERS
-  // ==========================================================================
-
   private getDisconnectTimerKey(roomId: string, userId: number): string {
     return `${roomId}:${userId}`;
   }
@@ -280,8 +237,6 @@ export class RoomGateway
     const key = this.getDisconnectTimerKey(roomId, userId);
     this.clearDisconnectTimer(roomId, userId);
 
-    // Start the timer immediately. At expiry, fetchSockets() decides whether
-    // another tab/device is still connected to this room.
     const timer = setTimeout(() => {
       void this.expireDisconnectGracePeriod(roomId, userId, key, timer);
     }, this.disconnectGracePeriodMs);
@@ -295,7 +250,6 @@ export class RoomGateway
     key: string,
     timer: ReturnType<typeof setTimeout>,
   ): Promise<void> {
-    // A reconnect may have cancelled/replaced this timer while sockets were fetched.
     if (this.disconnectTimers.get(key) !== timer) return;
 
     const server = this.socketServerRef.get();
@@ -349,7 +303,7 @@ export class RoomGateway
 
     await Promise.all(
       departingSockets.map(async (socket) => {
-        await socket.leave(payload.roomId);
+        socket.leave(payload.roomId);
         const roomIds = (socket.data as { roomIds?: string[] }).roomIds;
         if (Array.isArray(roomIds)) {
           (socket.data as { roomIds?: string[] }).roomIds = roomIds.filter(

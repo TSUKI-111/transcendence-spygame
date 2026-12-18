@@ -1,6 +1,3 @@
-// ============================================================================
-// NestJS
-// ============================================================================
 import {
   ConflictException,
   ForbiddenException,
@@ -12,32 +9,16 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-
-// ============================================================================
-// Prisma
-// ============================================================================
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-// ============================================================================
-// M1 - Game module
-// ============================================================================
 import { GameEventsService } from '../game/game-events.service.js';
 import { GameService } from '../game/game.service.js';
 import type { GameEvent } from '../game/contracts/game-event.type.js';
 import type { GameFinalResult } from '../game/contracts/game-final-result.interface.js';
-
-// ============================================================================
-// M4 - Rooms module
-// ============================================================================
 import { CreateRoomDto } from './dto/create-room.dto.js';
 import { JoinRoomByCodeDto } from './dto/join-room.dto.js';
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import { generateInviteCode, hashInviteCode } from './invite-code.js';
-
-// ============================================================================
-// Local types
-// ============================================================================
 type GameGraphTransaction = Pick<
   PrismaService,
   'vote' | 'clue' | 'gameRound' | 'gamePlayer' | 'game'
@@ -45,9 +26,6 @@ type GameGraphTransaction = Pick<
 
 @Injectable()
 export class RoomsService implements OnModuleInit, OnModuleDestroy {
-  // --------------------------------------------------------------------------
-  // Dependencies and internal state
-  // --------------------------------------------------------------------------
   private readonly logger = new Logger(RoomsService.name);
   private unsubscribeGameEvents?: () => void;
 
@@ -57,10 +35,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     private readonly gameService: GameService,
     private readonly gameEventsService: GameEventsService,
   ) {}
-
-  // ===========================================================================
-  // 1. MODULE LIFECYCLE AND GAME EVENTS
-  // ===========================================================================
 
   onModuleInit(): void {
     this.unsubscribeGameEvents = this.gameEventsService.subscribe(
@@ -85,10 +59,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
     await this.cleanupTerminalGameAndRoom(result.gameId, result.roomId);
   }
-
-  // ===========================================================================
-  // 2. ROOM CREATION AND QUERIES
-  // ===========================================================================
 
   async createRoom(dto: CreateRoomDto, userId: number) {
     let code: string | undefined;
@@ -126,8 +96,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               );
             }
 
-            // The previous room is terminal. Remove only this user's
-            // membership; terminal room cleanup happens after commit.
             await tx.roomPlayer.deleteMany({
               where: {
                 userId,
@@ -156,8 +124,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         },
       );
 
-      // Cleanup is best-effort: a cleanup failure must not make the client
-      // believe that room creation failed after the transaction committed.
       if (previousRoomId) {
         try {
           const previousRoom = await this.prisma.room.findUnique({
@@ -171,7 +137,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
               previousRoomId,
             );
           } else {
-            // A terminal room without a Game may also be empty now.
             await this.prisma.room.deleteMany({
               where: {
                 id: previousRoomId,
@@ -337,10 +302,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  // ===========================================================================
-  // 3. ROOM MEMBERSHIP
-  // ===========================================================================
-
   async joinRoom(roomId: string, userId: number) {
     try {
       const result = await this.prisma.$transaction(async (tx) => {
@@ -453,7 +414,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
 
   async leaveRoom(roomId: string, userId: number) {
     try {
-      // 1. Récupérer l'état de la room et sa partie éventuelle
       const initialRoom = await this.prisma.room.findUnique({
         where: { id: roomId },
         select: {
@@ -469,7 +429,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         throw new NotFoundException('Room not found');
       }
 
-      // 2. Si une partie est en cours, signaler le départ à M1
       if (initialRoom.status === 'IN_GAME') {
         if (!initialRoom.game) {
           throw new ConflictException('Game is starting. Please retry.');
@@ -488,7 +447,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         try {
           await this.gameService.leaveGame(initialRoom.game.id, userId);
         } catch (error: unknown) {
-          // La partie a éventuellement terminé entre-temps.
           const currentRoom = await this.prisma.room.findUnique({
             where: { id: roomId },
             select: {
@@ -520,7 +478,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      // 3. Supprimer le membre de la room et gérer le host
       const result = await this.prisma.$transaction(async (tx) => {
         const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
@@ -580,8 +537,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           where: { roomId },
         });
 
-        // Empty WAITING rooms have no Game. Empty terminal games are deleted
-        // with their Room in one transaction. Active games are never deleted.
         if (playersCount === 0) {
           if (!room.game) {
             await tx.room.delete({
@@ -614,7 +569,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           }
         }
 
-        // Transférer le rôle du host si nécessaire.
         if (room.hostId === userId && playersCount > 0) {
           const nextHost = await tx.roomPlayer.findFirst({
             where: { roomId },
@@ -669,7 +623,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         });
       }
 
-      // 4. Publier les événements M4
       this.roomEventPublisher.publishPlayerLeft({
         roomId,
         playerId: userId,
@@ -774,7 +727,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
-      // Do not interfere with a game that started during the grace period.
       if (!room || room.status !== 'WAITING' || room.game) return null;
 
       const membership = await tx.roomPlayer.findUnique({
@@ -858,13 +810,8 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // ===========================================================================
-  // 4. GAME OPERATIONS
-  // ===========================================================================
-
   async startRoom(roomId: string, userId: number) {
     try {
-      // 1. Validate the room and reserve it for starting.
       const reservedRoom = await this.prisma.$transaction(async (tx) => {
         const lockedRoom = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE
@@ -955,7 +902,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         };
       });
 
-      // 2. Start the actual game through M1, outside the room transaction.
       const participantIds = reservedRoom.players.map((player) => player.id);
 
       let game;
@@ -966,13 +912,11 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
           participantIds,
         });
       } catch (error) {
-        // 3. Check whether M1 created the game despite the error.
         const existingGame = await this.prisma.game.findUnique({
           where: { roomId },
           select: { id: true },
         });
 
-        // Only restore WAITING if no game was created.
         if (!existingGame) {
           await this.prisma.room.updateMany({
             where: {
@@ -988,7 +932,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         throw error;
       }
 
-      // 4. Notify connected lobby players that the game started.
       this.roomEventPublisher.publishGameStarted({
         roomId,
         gameId: game.gameId,
@@ -997,7 +940,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         phaseEndsAt: game.phaseEndsAt,
       });
 
-      // 5. Return room information and the host.
       return {
         ...reservedRoom,
         game,
@@ -1039,10 +981,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
       throw error;
     }
   }
-
-  // ===========================================================================
-  // 5. PRIVATE HELPERS
-  // ===========================================================================
 
   private rethrowJoinRoomError(error: unknown): never {
     if (error instanceof HttpException) {
@@ -1206,7 +1144,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
-      // Ne rien supprimer tant qu'un joueur appartient encore à la room.
       if (previousRoom.players.length > 0) {
         return;
       }
@@ -1221,7 +1158,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
-      // Room terminée sans Game associé.
       await this.prisma.room.deleteMany({
         where: {
           id: roomId,
@@ -1293,10 +1229,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     return { inviteCode };
   }
 
-  // ===========================================================================
-  // 6. GAME LIFECYCLE AND CLEANUP HELPERS
-  // ===========================================================================
-
   private isTerminalGamePhase(
     phase: string | null | undefined,
   ): phase is 'FINISHED' | 'TERMINATED' {
@@ -1319,7 +1251,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
-      // Prevent duplicate notifications if the room was already finished.
       if (update.count !== 1) {
         return;
       }
@@ -1363,8 +1294,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
     tx: GameGraphTransaction,
     gameId: string,
   ): Promise<boolean> {
-    // Restrict FKs: Votes/Clues -> GameRound & GamePlayer; GameRound -> Game
-    // & GamePlayer; GamePlayer -> Game; Game -> Room.
     await tx.vote.deleteMany({
       where: { round: { gameId } },
     });
@@ -1423,7 +1352,6 @@ export class RoomsService implements OnModuleInit, OnModuleDestroy {
         return null;
       }
 
-      // Preserve the game data while room members still need the final result.
       const remainingPlayers = await tx.roomPlayer.count({
         where: { roomId },
       });
