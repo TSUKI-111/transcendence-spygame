@@ -67,7 +67,6 @@ export class AuthService {
 
       return toPublicUser(user);
     } catch (error) {
-      // Remove the uploaded file only if the user was not persisted.
       if (storedAvatar && !databaseUpdated) {
         await this.removeAvatarSafely(storedAvatar.filename);
       }
@@ -210,8 +209,6 @@ export class AuthService {
       };
 
       const result = await this.prisma.$transaction(async (tx) => {
-        // Serialize concurrent profile updates for this user.
-        // The previous avatar is read after acquiring the row lock.
         const rows = await tx.$queryRaw<
           Array<{ avatarUrl: string | null }>
         >`
@@ -241,7 +238,7 @@ export class AuthService {
 
       databaseUpdated = true;
 
-      // Remove the previous custom image only after the transaction commits.
+      
       if (
         avatarChanged &&
         result.previousAvatarUrl &&
@@ -258,7 +255,6 @@ export class AuthService {
 
       return toPublicUser(result.user);
     } catch (error) {
-      // Never delete a file that the committed profile references.
       if (storedAvatar && !databaseUpdated) {
         await this.removeAvatarSafely(storedAvatar.filename);
       }
@@ -281,8 +277,7 @@ export class AuthService {
     try {
       await this.avatarStorage.remove(filename);
     } catch {
-      // Cleanup failure must not hide the original error or make
-      // an already committed profile update appear unsuccessful.
+
       this.logger.warn(
         `Avatar cleanup failed for ${filename}; manual cleanup may be required`,
       );
