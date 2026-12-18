@@ -421,19 +421,19 @@ backend/prisma/schema.prisma
 
 ### Main Models
 
-| Model | Primary Key | Purpose |
-|---|---|---|
-| User | Integer | User accounts and profiles |
-| Session | Integer | Authentication sessions |
-| Friendship | Integer | Friend requests and relationships |
-| Room | UUID | Multiplayer rooms |
-| RoomPlayer | Room UUID + User ID | Room memberships |
-| Game | UUID | Game state and results |
-| GamePlayer | Integer | Roles, participation and connection status |
-| GameRound | Integer | Individual game rounds |
-| Clue | Integer | Player clues |
-| Vote | Integer | Player votes |
-| ChatMessage | Integer | Lobby and discussion messages |
+| Model | Primary Key | Key Fields | Purpose |
+|---|---|---|---|
+| User | Int | username, email, passwordHash (String) | Accounts and profiles |
+| Session | Int | userId (Int), tokenHash (String), expiresAt (DateTime) | Authentication sessions |
+| Friendship | Int | requesterId, recipientId (Int), status (Enum) | Friend relationships |
+| Room | UUID | hostId, maxPlayers (Int), status (Enum) | Multiplayer rooms |
+| RoomPlayer | Composite (UUID, Int) | roomId (UUID), userId (Int), joinedAt (DateTime) | Room memberships |
+| Game | UUID | roomId (UUID), phase (Enum), phaseEndsAt (DateTime) | Game state and lifecycle |
+| GamePlayer | Int | gameId (UUID), userId (Int), role (Enum) | Player roles and participation |
+| GameRound | Int | gameId (UUID), number (Int), outcome (Enum) | Individual game rounds |
+| Clue | Int | roundId, authorGamePlayerId (Int), text (String) | Player clues |
+| Vote | Int | roundId, voterGamePlayerId, targetGamePlayerId (Int) | Player votes |
+| ChatMessage | Int | roomId (UUID), userId (Int), content (String) | Room and game chat |
 
 ### Main Relationships
 
@@ -527,20 +527,6 @@ Historical migrations must not be modified after they have been applied.
 - Isolated backend test database.
 - Scheduled database backups.
 - Game WebSocket Gateway and authorized gameplay events.
-
-## Testing
-
-Backend tests use a separate PostgreSQL database named `transcendence_test`.
-
-With the application containers running:
-
-```bash
-./scripts/test-backend.sh
-```
-
-The script prepares the test database, applies migrations and executes the backend test suite.
-
-Application data and test data are kept separate.
 
 ## Dependency Security
 
@@ -672,16 +658,19 @@ The point total represents the selected target, not a claim that every module ha
 - Implemented room events and chat.
 - Coordinated room and game engine integration.
 
-### ayboudya — M5
-
-- Defined the shared technical architecture.
+### ayboudya — M5 
+- Defined the shared technical architecture and integration contracts.
 - Implemented Docker Compose infrastructure and service networking.
-- Configured Nginx, HTTPS and WebSocket proxying.
-- Managed PostgreSQL, Prisma schemas and database migrations.
-- Implemented health checks and database backup infrastructure.
-- Standardized the isolated backend testing environment.
-- Implemented the Game WebSocket Gateway.
-- Developed game socket presence and reconnection handling, currently awaiting integration review.
+- Configured Nginx, HTTPS, WebSocket proxying and security headers.
+- Implemented production frontend deployment through Nginx.
+- Automated deployment and cleanup using the Makefile.
+- Managed PostgreSQL, Prisma schemas, constraints and migrations.
+- Implemented health checks, readiness checks and the service status page.
+- Implemented automated PostgreSQL backups and disaster recovery procedures.
+- Implemented the Game WebSocket Gateway and gameplay event authorization.
+- Developed game socket presence, reconnection and startup recovery handling.
+- Configured and validated remote multiplayer deployment.
+- Coordinated technical integration and final deployment validation.
 
 ## Current Development Status
 
