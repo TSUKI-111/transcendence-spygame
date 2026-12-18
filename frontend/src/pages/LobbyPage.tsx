@@ -13,6 +13,10 @@ import { avatarSrc } from "../avatars";
 import { saveCurrentRoom, clearCurrentRoom } from "../currentRoom";
 import { Footer } from "../components/Footer";
 
+type Invite = {
+  inviteCode: string;
+};
+
 function Slot({
   player,
   hostId,
@@ -73,6 +77,7 @@ export default function LobbyPage() {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [newcode, setNewCode] = useState<string | null>(null);
 
   async function leaveRoom(roomId: string) {
     try {
@@ -91,6 +96,29 @@ export default function LobbyPage() {
       setStartError((error as Error).message);
     }
   }
+
+  async function regenerateCode() {
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/regenerate-invite`, {
+        method: "POST",
+      });
+      if (!res.ok) return;
+      const data: Invite = await res.json();
+      setNewCode(data.inviteCode);
+      const channel = new BroadcastChannel(`invite:${roomId}`);
+      channel.postMessage(data.inviteCode);
+      channel.close();
+    } catch {
+      // network error: keep the current code
+    }
+  }
+
+  useEffect(() => {
+    if (!roomId) return;
+    const channel = new BroadcastChannel(`invite:${roomId}`);
+    channel.onmessage = (e) => setNewCode(e.data);
+    return () => channel.close();
+  }, [roomId]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -183,7 +211,6 @@ export default function LobbyPage() {
   }, [roomId, navigate, user]);
 
   useEffect(() => {
-
     if (!roomId) return;
     async function fetchData() {
       try {
@@ -269,31 +296,36 @@ export default function LobbyPage() {
               <div className="flex items-center justify-between gap-4 sm:justify-end">
                 {isHost &&
                   room.isPrivate &&
-                  (inviteCode ? (
+                  (newcode ?? inviteCode ? (
                     <div className="flex items-center gap-3 rounded-lg border border-violet-500/40 bg-slate-950 px-3 py-1.5">
                       <div>
                         <p className="font-mono text-[10px] uppercase text-slate-400">
                           Code
                         </p>
                         <p className="font-mono font-bold text-lime-300">
-                          {inviteCode}
+                          {newcode ?? inviteCode}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => navigator.clipboard.writeText(inviteCode)}
+                        onClick={() =>
+                          navigator.clipboard.writeText(
+                            newcode ?? inviteCode,
+                          )
+                        }
                         className="rounded-md border border-slate-700 px-2 py-1 font-mono text-[10px] uppercase text-slate-300 hover:border-lime-300 hover:text-lime-300"
                       >
                         Copy
                       </button>
                     </div>
                   ) : (
-                    <p
-                      className="max-w-40 text-xs text-slate-400"
-                      title="The invite code is only shown once, at creation."
+                    <button
+                      type="button"
+                      onClick={regenerateCode}
+                      className="flex h-11 shrink-0 items-center justify-center rounded-lg bg-lime-300 px-4 font-bold text-slate-900 hover:opacity-90"
                     >
-                      Invite code only shown at creation
-                    </p>
+                      New code
+                    </button>
                   ))}
 
                 <div className="shrink-0 text-right">
@@ -335,9 +367,7 @@ export default function LobbyPage() {
           </button>
 
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-            {startError && (
-              <p className="text-sm text-red-400">{startError}</p>
-            )}
+            {startError && <p className="text-sm text-red-400">{startError}</p>}
             <button
               type="button"
               disabled={!canStart}
