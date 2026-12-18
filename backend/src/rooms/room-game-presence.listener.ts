@@ -1,34 +1,12 @@
-// ============================================================================
-// NestJS
-// ============================================================================
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-
-// ============================================================================
-// External dependencies
-// ============================================================================
 import type { Subscription } from 'rxjs';
-
-// ============================================================================
-// M1 - Game module
-// ============================================================================
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type.js';
 import { GamePresenceLifecycleService } from '../game/game-presence-lifecycle.service.js';
-
-// ============================================================================
-// M4 - Rooms module
-// ============================================================================
 import { RoomEventsPublisher } from './events/room-events.publisher.js';
 import type { RoomGameStartedPayload } from './events/room-events.types.js';
 import { SocketServerRef } from './socket-server-ref.service.js';
-
-// ============================================================================
-// Room game presence listener
-// ============================================================================
 @Injectable()
 export class RoomGamePresenceListener implements OnModuleInit, OnModuleDestroy {
-  // --------------------------------------------------------------------------
-  // Dependencies and internal state
-  // --------------------------------------------------------------------------
   private subscription?: Subscription;
 
   constructor(
@@ -36,10 +14,6 @@ export class RoomGamePresenceListener implements OnModuleInit, OnModuleDestroy {
     private readonly socketServerRef: SocketServerRef,
     private readonly lifecycle: GamePresenceLifecycleService,
   ) {}
-
-  // ===========================================================================
-  // 1. MODULE LIFECYCLE
-  // ===========================================================================
 
   onModuleInit(): void {
     this.subscription = this.roomEvents.events$.subscribe(
@@ -58,10 +32,6 @@ export class RoomGamePresenceListener implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void {
     this.subscription?.unsubscribe();
   }
-
-  // ===========================================================================
-  // 2. GAME START PRESENCE BINDING
-  // ===========================================================================
 
   async bindStartedGame(payload: RoomGameStartedPayload): Promise<void> {
     const server = this.socketServerRef.get();
@@ -102,8 +72,6 @@ export class RoomGamePresenceListener implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    // Reconcile every eligible participant, including players
-    // who had no Socket.IO connection when the game started.
     await this.lifecycle.reconcileStartedGameParticipants(payload.gameId);
   }
 }

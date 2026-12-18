@@ -18,10 +18,6 @@ import {
 export class ChatService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // ---------------------------------------------------------------------------
-  // 1. MESSAGE SENDING AND CHANNEL ACCESS
-  // ---------------------------------------------------------------------------
-
   async sendMessage(roomId: string, userId: number, content: string) {
     await this.verifyMembership(roomId, userId);
 
@@ -128,10 +124,6 @@ export class ChatService {
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 2. MESSAGE HISTORY
-  // ---------------------------------------------------------------------------
-
   async getMessageHistory(roomId: string, userId: number) {
     await this.verifyMembership(roomId, userId);
 
@@ -166,10 +158,6 @@ export class ChatService {
       createdAt: message.createdAt,
     }));
   }
-
-  // ---------------------------------------------------------------------------
-  // 3. PRIVATE HELPERS
-  // ---------------------------------------------------------------------------
 
   private async verifyMembership(roomId: string, userId: number) {
     const room = await this.prisma.room.findUnique({
