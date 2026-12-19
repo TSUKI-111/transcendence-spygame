@@ -79,7 +79,7 @@ export default function ResultScreen({
           onClick={onLeave}
           className="h-12 rounded-md bg-lime-300 px-6 font-extrabold text-slate-800 hover:opacity-90"
         >
-          Back to rooms
+          Leave Game
         </button>
       </div>
     </div>
